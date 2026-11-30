@@ -45,8 +45,10 @@
               <li><strong>React</strong> – Engenharia do ecossistema frontend para a construção de uma interface dinâmica e de alta responsividade.</li>
               <li><strong>Django & Django REST Framework</strong> – Arquitetura de backend robusta, responsável pelas regras de negócio, APIs seguras e orquestração do sistema.</li>
               <li><strong>ArcGIS API & Geocodificação</strong> – Integração com microsserviços geográficos externos para tradução de endereços urbanos brutos em coordenadas espaciais precisas em tempo real.</li>
-              <li><strong>PostgreSQL & PostGIS</strong> – Banco de dados analítico e geoespacial robusto, estruturado sob o Sistema Geodésico Brasileiro para armazenamento de geometrias complexas e tratamento de dados puros.</li>
-              <li><strong>Leaflet & QGIS</strong> – Bibliotecas de visualização interativa no frontend integradas a ferramentas analíticas SIG para renderização de camadas de calor, mapas de pontos e focos de calor espaciais.</li>
+              <li><strong>PostgreSQL & PostGIS</strong> – Banco de dados relacional e extensão geoespacial para armazenamento de geometrias complexas e tratamento de dados geográficos puros.</li>
+              <li><strong>GeoServer</strong> – Servidor de mapas web que recebe os dados vindos do PostgreSQL e encaminha esses dados ao frontend. Desse modo, os mapas tornam-se dinâmicos atualizados em tempo real.</li>
+              <li><strong>Leaflet</strong> – Bibliotecas de JavaScript para visualização mapas interativos que recebe os dados vindos do servidor de mapas GeoServer.</li>
+              <li><strong>QGIS</strong> – Ferramenta de prototipação usada para testar as camadas e enviar dados do tipo shapefile para o banco de dados PostgreSQL.</li>
             </ul>
           </div>
 
@@ -80,9 +82,10 @@
             <br /><br />
           </div>
         </div>
-        <Footer />
+                
       </div>
-    </>);
+    </>
+  );
   };
 
   export default Sobre;

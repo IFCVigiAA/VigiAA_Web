@@ -21,7 +21,7 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 # 2. Inicializa o environment manager
 env = environ.Env(
     # Define tipos padrão caso a variável não exista no .env
-    DEBUG=(bool, False) 
+    DEBUG=(bool, True) 
 )
 
 # 3. Lê o arquivo .env localizado na raiz do projeto (Formato universal Path)
@@ -32,6 +32,8 @@ MEDIA_ROOT = BASE_DIR / 'media'
 STATIC_ROOT = BASE_DIR / 'staticfiles'
 TEMPLATE_DIR = BASE_DIR / 'templates'
 
+MEDIA_URL = '/media/'
+MEDIA_ROOT = BASE_DIR / 'media'
 # Quick-start development settings - unsuitable for production
 # See https://docs.djangoproject.com/en/5.2/howto/deployment/checklist/
 

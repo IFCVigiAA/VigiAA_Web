@@ -1,6 +1,3 @@
-/* =========================================================
-   CONTAINER PAI E LAYOUT (Mantém a NavBar alinhada)
-   ========================================================= */
 .vigiaa-upload {  
   display: flex;
   flex-direction: column;
@@ -30,8 +27,6 @@
   flex-direction: column;
   justify-content: space-between;
   box-sizing: border-box;
-
-  /* IMPORTANTE: Garante que os tooltips flutuantes não são cortados nas bordas */
   overflow: visible !important; 
 }
 
@@ -70,9 +65,6 @@
   white-space: nowrap;
 }
 
-/* =========================================================
-   CAMPOS DE FICHEIROS (GRID 2x2)
-   ========================================================= */
 .vigiaa-fields {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -98,7 +90,6 @@
   height: 150px;
 }
 
-/* Destaque quando o arquivo é carregado */
 .vigiaa-field.has-file {
   background: #f5fbf7;
   border-color: #2ea66a;
@@ -126,7 +117,6 @@
   border: 1px solid #2ea66a;
 }
 
-/* ÁREA DE SELEÇÃO CUSTOMIZADA */
 .vigiaa-file-dropzone {
   display: flex;
   align-items: center;
@@ -135,12 +125,10 @@
   width: 100%;
 }
 
-/* Oculta o input nativo feio do navegador */
 .vigiaa-file-dropzone input[type='file'] {
   display: none !important;
 }
 
-/* BOTÃO CUSTOMIZADO EM VERDE CLARO */
 .vigiaa-file-btn {
   display: inline-flex;
   align-items: center;
@@ -167,7 +155,6 @@
   transition: stroke 0.2s ease;
 }
 
-/* NOME DO ARQUIVO SELECIONADO OU PLACEHOLDER */
 .vigiaa-file-name {
   font-size: 0.82em;
   color: #64748b;
@@ -340,7 +327,6 @@
   transition: opacity 0.2s ease, transform 0.2s ease, visibility 0.2s;
 }
 
-/* SETA DO TOOLTIP */
 .vigiaa-btn-wrapper::after {
   content: "";
   position: absolute;
@@ -358,7 +344,6 @@
   transition: opacity 0.2s ease, visibility 0.2s;
 }
 
-/* EXIBIÇÃO NO HOVER */
 .vigiaa-btn-wrapper:hover::before {
   opacity: 1 !important;
   visibility: visible !important;
@@ -370,9 +355,6 @@
   visibility: visible !important;
 }
 
-/* =========================================================
-   PROGRESSO E LOGS
-   ========================================================= */
 .vigiaa-progress {
   margin-top: 1em;
   width: 100%;
@@ -411,7 +393,6 @@
   word-break: break-word;
 }
 
-/* RESPONSIVIDADE PARA TELAS MENORES QUE 768px */
 @media (max-width: 768px) {
   .vigiaa-fields {
     grid-template-columns: 1fr;
@@ -419,4 +400,100 @@
   .vigiaa-actions {
     grid-template-columns: 1fr;
   }
+}
+.modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(62, 62, 62, 0.65);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  z-index: 99999;
+}
+
+.modal-container {
+  background: #ffffff;
+  border-radius: 8px;
+  width: min(680px, 95vw);
+  max-height: 90vh;
+  overflow-y: auto;
+  padding: 20px 25px;
+  box-shadow: 0 25px 50px rgba(0, 0, 0, 0.25);
+  box-sizing: border-box;
+  margin-top: 5vh;
+}
+
+.modal-header {
+  padding-bottom: 14px;
+  border-bottom: 1px solid #e2e8f0;
+  margin-bottom: 16px;
+}
+
+.modal-title {
+  margin: 0 0 6px;
+  font-size: 1.35rem;
+  font-weight: 800;
+  color: #0b2b1a;
+}
+
+.modal-subtitle {
+  margin: 0;
+  font-size: 0.9rem;
+  color: #475569;
+}
+
+.mapeamento-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.mapeamento-row {
+  display: grid;
+  grid-template-columns: 1fr 1.15fr;
+  align-items: center;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  overflow: hidden;
+  background: #f8fafc;
+}
+
+.field-label {
+  padding: 8px 14px;
+  font-size: 0.88rem;
+  color: #0f172a;
+  margin: 0;
+}
+
+.mapeamento-row select {
+  width: 100%;
+  height: 100%;
+  padding: 8px 14px;
+  border: none;
+  border-left: 1px solid #e2e8f0;
+  font-size: 0.85rem;
+  font-weight: 700;
+  cursor: pointer;
+  outline: none;
+}
+
+.mapeamento-row select.select-mapped {
+  background-color: #eefaf3;
+  color: #166534;
+}
+
+.mapeamento-row select.select-empty {
+  background-color: #ffffff;
+  color: #64748b;
+  font-weight: 500;
+}
+
+.modal-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid #e2e8f0;
 }
