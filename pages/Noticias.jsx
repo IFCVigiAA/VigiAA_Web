@@ -53,6 +53,7 @@ export default function Noticias() {
   const isoParaInputLocal = (isoString) => {
     if (!isoString) return '';
     const d = new Date(isoString);
+    if (Number.isNaN(d.getTime())) return '';
     d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
     return d.toISOString().slice(0, 16);
   };
@@ -87,6 +88,11 @@ export default function Noticias() {
     setErroForm('');
     setNoticiaSelecionada(null);
     setModalCadastroAberta(true);
+  };
+
+  const resolverUrlImagem = (url) => {
+    if (!url) return '';
+    return url.replace(/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?/i, '');
   };
 
   const handleSubmitNoticia = async (e) => {
@@ -219,7 +225,7 @@ export default function Noticias() {
               >
                 {item.image && (
                   <div className="noticia-img-wrapper">
-                    <img src={item.image} alt={item.title} />
+                    <img src={resolverUrlImagem(item.image)} alt={item.title} />
                   </div>
                 )}
                 <div className="noticia-body">
