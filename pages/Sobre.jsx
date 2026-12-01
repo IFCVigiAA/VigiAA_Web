@@ -28,8 +28,8 @@
             <p>
               O <strong>VigiAA</strong> é uma plataforma georreferenciada voltada a vigilância, 
               análise epidemiológica e mapeamento preditivo do mosquito <em>Aedes aegypti</em>, vetor da Dengue. 
-              A plataforma automatiza a ingestão de dados municipais brutos e os transforma em inteligência geográfica, 
-              disponibilizando mapas claros e acessíveis para a população, pesquisadores e gestores públicos.
+              A plataforma automatiza a importação de dados municipais brutos e os transforma em inteligência geográfica, 
+              disponibilizando mapas claros e acessíveis para a população, pesquisadores e gestores públicos.              
             </p>
             <br />
             <p>
@@ -55,12 +55,12 @@
           <div className="sobre-section">
             <h2>Qual a importância do projeto?</h2>
             <p>
-              O VigiAA quebra o gargalo do processamento manual de dados de saúde pública. Ele centraliza de forma inteligente 
+              O VigiAA resolve o entrave do processamento manual de dados de saúde pública. Ele centraliza de forma inteligente 
               o ciclo completo da informação: desde o upload rápido de relatórios fragmentados (Casos Positivos, Pontos Estratégicos, 
               Ovitrampas e Focos de Aedes) até a geração automática de mapas epidemiológicos de risco. 
             </p>
             <p>
-              Com isso, o projeto reduz drasticamente o tempo de resposta das equipes de Vigilância Sanitária e Ambiental, 
+              Com isso, o projeto reduz o tempo de resposta das equipes de vigilancia em saúde, 
               permitindo a ação mais rápida.
             </p>
           </div>
