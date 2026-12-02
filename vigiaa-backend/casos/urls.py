@@ -29,4 +29,3 @@ urlpatterns = [
     path("noticias/", views.noticias_view, name="noticias_view"),
     path("noticias/<int:noticia_id>/", views.noticia_detalhe_view, name="noticia_detalhe_view"),
 ]
-

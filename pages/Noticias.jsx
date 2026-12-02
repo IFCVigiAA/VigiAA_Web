@@ -23,7 +23,7 @@ export default function Noticias() {
     expiration_date: '',
     image: null,
   });
-
+  
   const carregarNoticias = () => {
     setCarregando(true);
     fetch('/api/casos/noticias/')
@@ -337,7 +337,7 @@ export default function Noticias() {
                     required
                     value={form.title}
                     onChange={(e) => setForm({ ...form, title: e.target.value })}
-                    placeholder="Ex: Mutirão de limpeza contra a dengue neste sábado"
+                    placeholder="Título"
                   />
                 </label>
 

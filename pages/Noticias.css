@@ -167,6 +167,7 @@
   justify-content: center;
   padding: 20px;
   z-index: 9999;
+
 }
 
 .noticia-modal {
@@ -175,9 +176,18 @@
   max-width: 720px;
   width: 100%;
   max-height: 88vh;
-  overflow-y: auto;
+  overflow-y: auto; 
+  scrollbar-width: none; 
+  -ms-overflow-style: none;
   position: relative;
   box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.3);
+  overscroll-behavior: contain;
+}
+
+.noticia-modal::-webkit-scrollbar {
+  display: none;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .noticia-modal-fechar {
