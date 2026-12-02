@@ -1,3 +1,4 @@
+
 // Acesso aos elementos do DOM
 const selectYear = document.getElementById('filter-ano');
 const selectSE = document.getElementById('filter-SE');
@@ -10,6 +11,7 @@ const LAYER_CLUSTERS_FOCOS = 'vw_clusters_focos';
 
 let playbackInterval = { casos: null, focos: null, ovitrampas: null, 'pontos-est': null };
 let isPlaying = { casos: false, focos: false, ovitrampas: false, 'pontos-est': false };
+let playbackBtn = { casos: null, focos: null, ovitrampas: null, 'pontos-est': null };
 
 let selectedYear = '';
 let selectedSE = '';
@@ -182,7 +184,7 @@ function updateOvitrampas() {
 
 function updateArmadilhas() {
     return fetchWFSData('vigiaa_ofc:relat_arm', 'Armadilhas (até 2025)', armStyleWFS, ['id', 'numero', 'tipo_imovel'], '2.0.0', true).then(newLayer => {
-        if (newLayer) { refreshLayerInControl(armWFSLayer, newLayer, 'Armadilhas '); armWFSLayer = newLayer; }
+        if (newLayer) { refreshLayerInControl(armWFSLayer, newLayer, 'Armadilhas (até 2025)'); armWFSLayer = newLayer; }
         return armWFSLayer;
     });
 }
@@ -468,11 +470,20 @@ window.onload = function() {
         
         currentCasosHeatmapLayer = L.heatLayer([], { radius: 25 });
         currentCasosHeatmapLayer.name = 'Positivos (Mapa de Calor)';
+        tornarHeatmapTransparenteAoClique(currentCasosHeatmapLayer);
 
+        // O mapa de calor é só visual: deixa o clique passar para as camadas abaixo (clusters)
+        function tornarHeatmapTransparenteAoClique(heat) {
+            heat.on('add', () => {
+                if (heat._canvas) heat._canvas.style.pointerEvents = 'none';
+            });
+        }
+        
         if (focosWFSLayer) overlayMaps[focosWFSLayer.name] = focosWFSLayer;
         currentFocosHeatmapLayer = L.heatLayer([], { radius: 25 });
         currentFocosHeatmapLayer.name = 'Focos (Mapa de Calor)';
-
+        tornarHeatmapTransparenteAoClique(currentFocosHeatmapLayer);
+        
         if (peWFSLayer) overlayMaps[peWFSLayer.name] = peWFSLayer;
         if (ovitrampasWFSLayer) overlayMaps[ovitrampasWFSLayer.name] = ovitrampasWFSLayer;
         if (armWFSLayer) overlayMaps[armWFSLayer.name] = armWFSLayer;
@@ -586,6 +597,7 @@ window.onload = function() {
             if (e.name === 'Ovitrampas ') contextToRemove = 'ovitrampas';
 
             if (contextToRemove) {
+                stopPlayback(contextToRemove);
                 const ano = document.getElementById(`filter-ano-${contextToRemove}`);
                 const se = document.getElementById(`filter-se-${contextToRemove}`);
                 if (ano) ano.value = "";
@@ -657,6 +669,7 @@ async function startPlayback(context, btnElement) {
     }
 
     isPlaying[context] = true;
+    playbackBtn[context] = btnElement;
     btnElement.innerText = " ⏸ Pausar";
     
     let currentIndex = 0;
@@ -679,11 +692,13 @@ async function startPlayback(context, btnElement) {
     }, 1200); 
 }
 
-function stopPlayback(context, btnElement) {
+function stopPlayback(context, btnElement = null) {
     isPlaying[context] = false;
     clearInterval(playbackInterval[context]);
-    
-    if (btnElement) {
-        btnElement.innerText = "▶ Reproduzir Evolução";
+    playbackInterval[context] = null;
+
+    const targetBtn = btnElement || playbackBtn[context];
+    if (targetBtn) {
+        targetBtn.innerText = "▶ Reproduzir Evolução";
     }
 }

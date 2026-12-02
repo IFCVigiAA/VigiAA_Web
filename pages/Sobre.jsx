@@ -32,7 +32,7 @@ const Sobre = () => {
             <p>
               O <strong>VigiAA</strong> é uma plataforma georreferenciada voltada à vigilância,
               análise epidemiológica e mapeamento preditivo do mosquito <em>Aedes aegypti</em>, vetor da Dengue.
-              A plataforma automatiza a ingestão de dados municipais brutos e os transforma em inteligência geográfica,
+              A plataforma automatiza a importação de dados municipais brutos e os transforma em inteligência geográfica, 
               disponibilizando mapas claros e acessíveis para a população, pesquisadores e gestores públicos.
             </p>
             <br />
@@ -57,20 +57,22 @@ const Sobre = () => {
               <li><strong>React</strong> – Engenharia do ecossistema frontend para a construção de uma interface dinâmica e de alta responsividade.</li>
               <li><strong>Django & Django REST Framework</strong> – Arquitetura de backend robusta, responsável pelas regras de negócio, APIs seguras e orquestração do sistema.</li>
               <li><strong>ArcGIS API & Geocodificação</strong> – Integração com microsserviços geográficos externos para tradução de endereços urbanos brutos em coordenadas espaciais precisas em tempo real.</li>
-              <li><strong>PostgreSQL & PostGIS</strong> – Banco de dados analítico e geoespacial robusto, estruturado sob o Sistema Geodésico Brasileiro para armazenamento de geometrias complexas e tratamento de dados puros.</li>
-              <li><strong>Leaflet & QGIS</strong> – Bibliotecas de visualização interativa no frontend integradas a ferramentas analíticas SIG para renderização de camadas de calor, mapas de pontos e focos de calor espaciais.</li>
+              <li><strong>PostgreSQL & PostGIS</strong> – Banco de dados relacional e extensão geoespacial para armazenamento de geometrias complexas e tratamento de dados geográficos puros.</li>
+              <li><strong>GeoServer</strong> – Servidor de mapas web que recebe os dados vindos do PostgreSQL e encaminha esses dados ao frontend. Desse modo, os mapas tornam-se dinâmicos atualizados em tempo real.</li>
+              <li><strong>Leaflet</strong> – Bibliotecas de JavaScript para visualização mapas interativos que recebe os dados vindos do servidor de mapas GeoServer.</li>
+              <li><strong>QGIS</strong> – Ferramenta de prototipação usada para testar as camadas e enviar dados do tipo shapefile para o banco de dados PostgreSQL.</li>
             </ul>
           </div>
 
           <div className="sobre-section">
             <h2>Qual a importância do projeto?</h2>
             <p>
-              O VigiAA quebra o gargalo do processamento manual de dados de saúde pública. Ele centraliza de forma inteligente
+              O VigiAA resolve o entrave do processamento manual de dados de saúde pública. Ele centraliza de forma inteligente
               o ciclo completo da informação: desde o upload rápido de relatórios fragmentados (Casos Positivos, Pontos Estratégicos,
               Ovitrampas e Focos de Aedes) até a geração automática de mapas epidemiológicos de risco.
             </p>
             <p>
-              Com isso, o projeto reduz drasticamente o tempo de resposta das equipes de Vigilância Sanitária e Ambiental,
+              Com isso, o projeto reduz o tempo de resposta das equipes de vigilancia em saúde,
               permitindo a ação mais rápida.
             </p>
           </div>
