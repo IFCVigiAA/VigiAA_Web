@@ -346,3 +346,41 @@ class Noticia(models.Model):
             super().save(update_fields=['image'])
         else:
             super().save(*args, **kwargs)
+            
+class SinonimoLocalidade(models.Model):
+    TIPO_CHOICES = [
+        ("bairro", "Bairro / Localidade"),
+        ("logradouro", "Logradouro / Endereço"),
+    ]
+
+    municipio = models.CharField(
+        max_length=120,
+        blank=True,
+        default="",
+        help_text="Deixe vazio para valer em qualquer município ou informe em caixa alta sem acento (ex: CAMBORIU).",
+    )
+    tipo = models.CharField(max_length=20, choices=TIPO_CHOICES, default="bairro")
+    termo_variacao = models.CharField(
+        max_length=150,
+        help_text="Texto como costuma vir errado (ex: TABOLEIRO, CONDE, CEDRO).",
+    )
+    termo_oficial = models.CharField(
+        max_length=150,
+        help_text="Nome padronizado oficial (ex: TABULEIRO, CONDE VILA VERDE, CEDROS).",
+    )
+
+    class Meta:
+        verbose_name = "Sinônimo de Localidade"
+        verbose_name_plural = "Sinônimos de Localidades"
+        unique_together = ("municipio", "tipo", "termo_variacao")
+
+    def save(self, *args, **kwargs):
+        from casos.utils.normalizacao import limpar_texto_base
+        self.municipio = limpar_texto_base(self.municipio)
+        self.termo_variacao = limpar_texto_base(self.termo_variacao)
+        self.termo_oficial = limpar_texto_base(self.termo_oficial)
+        super().save(*args, **kwargs)
+
+    def __str__(self):
+        mun = self.municipio or "GERAL"
+        return f"[{mun}] {self.termo_variacao} → {self.termo_oficial}"
