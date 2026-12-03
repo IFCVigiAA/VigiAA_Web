@@ -88,7 +88,7 @@ class Command(BaseCommand):
                     atualizar_progresso(60, "Sincronizando Pontos Estratégicos...")
                     cursor_temp.execute("""
                         SELECT hash_registro, numero, localidade, endereco, complemento, 
-                               data_exame, aegypti_aquaticas, albopictus_aquaticas, geometry
+                               deposito, data_exame, aegypti_aquaticas, albopictus_aquaticas, geometry
                         FROM pontos_estrategicos_temp
                         WHERE hash_registro IS NOT NULL
                     """)
@@ -101,15 +101,29 @@ class Command(BaseCommand):
                             [hashes_ponto]
                         )
                         existentes_ponto = {row[0] for row in cursor_ofc.fetchall()}
+                        
                         novos_ponto = [d for d in dados_ponto if d[0] not in existentes_ponto]
+                        atualizar_ponto = [
+                            (d[5], d[0])
+                            for d in dados_ponto
+                            if d[0] in existentes_ponto and d[5] and str(d[5]).strip() != ""
+                        ]
 
                         if novos_ponto:
                             cursor_ofc.executemany("""
                                 INSERT INTO pontos_estrategicos (
                                     hash_registro, numero, localidade, endereco, complemento, 
-                                    data_exame, aegypti_aquaticas, albopictus_aquaticas, geometry
-                                ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, ST_SetSRID(%s::geometry, 4674))
+                                    deposito, data_exame, aegypti_aquaticas, albopictus_aquaticas, geometry
+                                ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, ST_SetSRID(%s::geometry, 4674))
                             """, novos_ponto)
+
+                        if atualizar_ponto:
+                            cursor_ofc.executemany("""
+                                UPDATE pontos_estrategicos
+                                SET deposito = %s
+                                WHERE hash_registro = %s
+                                  AND (deposito IS NULL OR deposito = '' OR deposito = 'Não informado')
+                            """, atualizar_ponto)
 
                     # 4. ARMADILHAS
                     atualizar_progresso(80, "Sincronizando Armadilhas...")
