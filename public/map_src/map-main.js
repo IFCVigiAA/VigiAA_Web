@@ -1,3 +1,4 @@
+
 // Acesso aos elementos do DOM
 const selectYear = document.getElementById('filter-ano');
 const selectSE = document.getElementById('filter-SE');
@@ -10,6 +11,7 @@ const LAYER_CLUSTERS_FOCOS = 'vw_clusters_focos';
 
 let playbackInterval = { casos: null, focos: null, ovitrampas: null, 'pontos-est': null };
 let isPlaying = { casos: false, focos: false, ovitrampas: false, 'pontos-est': false };
+let playbackBtn = { casos: null, focos: null, ovitrampas: null, 'pontos-est': null };
 
 let selectedYear = '';
 let selectedSE = '';
@@ -138,13 +140,13 @@ function fetchWFSData(layerName, displayName, styleFunction, popupFields, versio
 }
 
 // --- Funções de Carga Estática ---
-function loadBairrosOnce() { return fetchWFSData('vigiaa_ofc:vw_bairros_cb_ofc', 'Bairros - Oficial ', bairrosStyleWFS, ['nome']); }
-function loadSetCensOnce() { return fetchWFSData('vigiaa_ofc:vw_set_cens_camb', 'Setores Censitários ', setCensStyleWFS, ['Nome do Bairro']); }
-function loadDensDemoSetCensOnce() { return fetchWFSData('vigiaa_ofc:vw_set_cens_demo_camb_classes', 'Densidade Demográfica ', densDemoSetCensStyle, ['Densidade Demografica por KM2']); }
-function loadBairrosOfcOnce() { return fetchWFSData('vigiaa_ofc:vw_bairros_cb_ibge', 'Bairros - IBGE ', bairrosOfcStyleWFS, ['Nome']); }
-function loadCamboriuOnce() { return fetchWFSData('vigiaa_ofc:vw_mun_camb', 'Camboriú ', camboriuStyleWFS, ['']); }
-function loadCurvaNivelOnce() { return fetchWFSData('vigiaa_ofc:vw_cv_nvl_camboriu_li', 'Curva de Nível ', curvasNivelStyleWFS, ['Altura']); } 
-function loadDeclividadePoligonoOnce() { return fetchWFSData('vigiaa_ofc:vw_cv_nvl_camboriu_union', 'Declividade ', declividadePlStyle, ['Altura']); }
+function loadBairrosOnce() { return fetchWFSData('vigiaa_gen:vw_bairros_mun_ofc', 'Bairros - Oficial ', bairrosStyleWFS, ['nome']); }
+function loadSetCensOnce() { return fetchWFSData('vigiaa_gen:vw_set_cens_mun', 'Setores Censitários ', setCensStyleWFS, ['Nome do Bairro']); }
+function loadDensDemoSetCensOnce() { return fetchWFSData('vigiaa_gen:vw_set_cens_demo_mun_classes', 'Densidade Demográfica ', densDemoSetCensStyle, ['Densidade Demografica por KM2']); }
+function loadBairrosOfcOnce() { return fetchWFSData('vigiaa_gen:vw_bairros_mun_ibge', 'Bairros - IBGE ', bairrosOfcStyleWFS, ['Nome']); }
+function loadMunOnce() { return fetchWFSData('vigiaa_gen:vw_municipio', 'Município', munStyleWFS, ['']); }
+function loadCurvaNivelOnce() { return fetchWFSData('vigiaa_gen:vw_cv_nvl_mun_li', 'Curva de Nível ', curvasNivelStyleWFS, ['Altura']); } 
+function loadDeclividadePoligonoOnce() { return fetchWFSData('vigiaa_gen:vw_cv_nvl_mun_union', 'Declividade ', declividadePlStyle, ['Altura']); }
 
 // --- Funções de Atualização Dinâmica ---
 function updateFocosAedes() {
@@ -181,8 +183,8 @@ function updateOvitrampas() {
 }
 
 function updateArmadilhas() {
-    return fetchWFSData('vigiaa_ofc:relat_arm', 'Armadilhas (até 2025)', armStyleWFS, ['id', 'numero', 'tipo_imovel'], '2.0.0', true).then(newLayer => {
-        if (newLayer) { refreshLayerInControl(armWFSLayer, newLayer, 'Armadilhas '); armWFSLayer = newLayer; }
+    return fetchWFSData('vigiaa_gen:relat_arm', 'Armadilhas (até 2025)', armStyleWFS, ['id', 'numero', 'tipo_imovel'], '2.0.0', true).then(newLayer => {
+        if (newLayer) { refreshLayerInControl(armWFSLayer, newLayer, 'Armadilhas (até 2025)'); armWFSLayer = newLayer; }
         return armWFSLayer;
     });
 }
@@ -405,8 +407,35 @@ function getActiveLayerContext() {
     return { table: LAYER_CASOS, type: 'casos' };
 }
 
+const DEFAULT_ZOOM = 12;
+
+async function obterCentroMapa() {
+    const res = await fetch('/api/casos/centro-mapa/', { cache: 'no-store' });
+    if (!res.ok) {
+        throw new Error(`HTTP ${res.status}`);
+    }
+
+    const { lat, lon } = await res.json();
+    const latNum = Number(lat);
+    const lonNum = Number(lon);
+
+    if (!Number.isFinite(latNum) || !Number.isFinite(lonNum)) {
+        throw new Error('Coordenadas inválidas na resposta');
+    }
+
+    return [latNum, lonNum];
+}
+
+function exibirAvisoSemMunicipio(mensagem) {
+    console.warn(mensagem);
+    const mapEl = document.getElementById('mapid');
+    if (mapEl) {
+        mapEl.innerHTML = `<div style="padding:16px;font-family:sans-serif;">${mensagem}</div>`;
+    }
+}
+
 // --- INICIALIZAÇÃO DO MAPA ---
-window.onload = function() {
+window.onload = async function() {
     document.querySelectorAll('#btn-play').forEach(btn => {
         btn.addEventListener('click', function() {
             const groupEl = this.closest('.filter-group');
@@ -428,7 +457,15 @@ window.onload = function() {
         }
     }
 
-    map = L.map('mapid').setView([-27.0258, -48.6549], 12);
+    let centro;
+    try {
+        centro = await obterCentroMapa();
+    } catch (err) {
+        exibirAvisoSemMunicipio('Município não configurado ou indisponível no banco. Selecione um município para carregar o mapa.');
+        return;
+    }
+
+    map = L.map('mapid').setView(centro, DEFAULT_ZOOM);
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
         attribution: '&copy; OpenStreetMap contributors'
     }).addTo(map);
@@ -441,7 +478,7 @@ window.onload = function() {
 
     // Ovitrampas e Pontos Estratégicos incluídos corretamente na promessa inicial
     Promise.all([
-        loadBairrosOnce(), loadBairrosOfcOnce(), loadSetCensOnce(), loadCamboriuOnce(), loadCurvaNivelOnce(),
+        loadBairrosOnce(), loadBairrosOfcOnce(), loadSetCensOnce(), loadMunOnce(), loadCurvaNivelOnce(),
         updateFocosAedes(), updatePontosEstrat(), updateOvitrampas(), updateArmadilhas(), 
         updateCasosPositivosPoints(), 
         loadDeclividadePoligonoOnce(), loadDensDemoSetCensOnce(),
@@ -449,10 +486,10 @@ window.onload = function() {
         updateClustersDinamico(LAYER_CLUSTERS_FOCOS, 'Clusters de Focos (Áreas Críticas)', null, 'focos')
     ]).then(results => {
         [
-            bairrosWFSLayer, bairrosOfcWFSLayer, setCensWFSLayer, camboriuWFSLayer, curvasNivelWFSLayer, 
+            bairrosWFSLayer, bairrosOfcWFSLayer, setCensWFSLayer, munWFSLayer, curvasNivelWFSLayer, 
             focosWFSLayer, peWFSLayer, ovitrampasWFSLayer, armWFSLayer, 
             currentCasosPointLayer, 
-            declividadePlLayer, setCensDemoCambLayer, 
+            declividadePlLayer, setCensDemoMunLayer, 
             clusterCasosLayer, clusterFocosLayer
         ] = results;
 
@@ -461,17 +498,26 @@ window.onload = function() {
         if (setCensWFSLayer) overlayMaps[setCensWFSLayer.name] = setCensWFSLayer;
         if (curvasNivelWFSLayer) overlayMaps[curvasNivelWFSLayer.name] = curvasNivelWFSLayer;
         if (declividadePlLayer) overlayMaps[declividadePlLayer.name] = declividadePlLayer;
-        if (setCensDemoCambLayer) overlayMaps[setCensDemoCambLayer.name] = setCensDemoCambLayer;
-        if (camboriuWFSLayer) overlayMaps[camboriuWFSLayer.name] = camboriuWFSLayer;
+        if (setCensDemoMunLayer) overlayMaps[setCensDemoMunLayer.name] = setCensDemoMunLayer;
+        if (munWFSLayer) overlayMaps[munWFSLayer.name] = munWFSLayer;
         
         if (currentCasosPointLayer) overlayMaps[currentCasosPointLayer.name] = currentCasosPointLayer;
         
         currentCasosHeatmapLayer = L.heatLayer([], { radius: 25 });
         currentCasosHeatmapLayer.name = 'Positivos (Mapa de Calor)';
+        tornarHeatmapTransparenteAoClique(currentCasosHeatmapLayer);
+
+        // O mapa de calor é só visual: deixa o clique passar para as camadas abaixo (clusters)
+        function tornarHeatmapTransparenteAoClique(heat) {
+            heat.on('add', () => {
+                if (heat._canvas) heat._canvas.style.pointerEvents = 'none';
+            });
+        }
 
         if (focosWFSLayer) overlayMaps[focosWFSLayer.name] = focosWFSLayer;
         currentFocosHeatmapLayer = L.heatLayer([], { radius: 25 });
         currentFocosHeatmapLayer.name = 'Focos (Mapa de Calor)';
+        tornarHeatmapTransparenteAoClique(currentFocosHeatmapLayer);
 
         if (peWFSLayer) overlayMaps[peWFSLayer.name] = peWFSLayer;
         if (ovitrampasWFSLayer) overlayMaps[ovitrampasWFSLayer.name] = ovitrampasWFSLayer;
@@ -484,7 +530,7 @@ window.onload = function() {
             sortFunction: function (layerA, layerB, nameA, nameB) {
                 const order = [
                     'Bairros - Oficial', 'Bairros - IBGE', 'Setores Censitários',
-                    'Curva de Nível', 'Declividade', 'Densidade Demográfica', 'Camboriú',
+                    'Curva de Nível', 'Declividade', 'Densidade Demográfica', 'Município',
                     'Casos Positivos', 'Positivos (Mapa de Calor)', 'Clusters de Casos', 
                     'Focos Aedes', 'Focos (Mapa de Calor)', 'Clusters de Focos', 
                     'Pontos Estratégicos', 'Ovitrampas', 'Armadilhas (até 2025)'
@@ -586,6 +632,8 @@ window.onload = function() {
             if (e.name === 'Ovitrampas ') contextToRemove = 'ovitrampas';
 
             if (contextToRemove) {
+                stopPlayback(contextToRemove);
+                
                 const ano = document.getElementById(`filter-ano-${contextToRemove}`);
                 const se = document.getElementById(`filter-se-${contextToRemove}`);
                 if (ano) ano.value = "";
@@ -657,6 +705,7 @@ async function startPlayback(context, btnElement) {
     }
 
     isPlaying[context] = true;
+    playbackBtn[context] = btnElement;
     btnElement.innerText = " ⏸ Pausar";
     
     let currentIndex = 0;
@@ -679,11 +728,14 @@ async function startPlayback(context, btnElement) {
     }, 1200); 
 }
 
-function stopPlayback(context, btnElement) {
+// Em stopPlayback(context, btnElement):
+function stopPlayback(context, btnElement = null) {
     isPlaying[context] = false;
     clearInterval(playbackInterval[context]);
-    
-    if (btnElement) {
-        btnElement.innerText = "▶ Reproduzir Evolução";
+    playbackInterval[context] = null;
+
+    const targetBtn = btnElement || playbackBtn[context];
+    if (targetBtn) {
+        targetBtn.innerText = "▶ Reproduzir Evolução";
     }
 }

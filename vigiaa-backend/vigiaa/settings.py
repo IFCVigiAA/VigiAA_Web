@@ -21,7 +21,7 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 # 2. Inicializa o environment manager
 env = environ.Env(
     # Define tipos padrão caso a variável não exista no .env
-    DEBUG=(bool, False) 
+    DEBUG=(bool, True) 
 )
 
 # 3. Lê o arquivo .env localizado na raiz do projeto (Formato universal Path)
@@ -44,6 +44,9 @@ DEBUG = env('DEBUG')
 # Hosts permitidos dinâmicos (puxa o IP atual da máquina via .env se necessário)
 ALLOWED_HOSTS = ["localhost", "127.0.0.1", "192.168.70.74", "desktop-m6ukbn7.local"]
 
+#Media para as notícias
+MEDIA_URL = '/media/'
+MEDIA_ROOT = BASE_DIR / 'media'
 
 # Application definition
 
@@ -67,13 +70,15 @@ CORS_ALLOWED_ORIGINS = [
     "http://localhost:5173",
     "http://127.0.0.1:5173",
     "http://192.168.70.74:5173",
-    "http://desktop-m6ukbn7.local:5173"
+    "http://desktop-m6ukbn7.local:5173",
+    "http://127.0.0.1:8000",
 ]
 
 CORS_ALLOW_CREDENTIALS = True
 CSRF_TRUSTED_ORIGINS = [
     'http://localhost:5173',
     'http://127.0.0.1:5173',
+    'http://127.0.0.1:8000',
 ]
 
 MIDDLEWARE = [
@@ -126,11 +131,11 @@ import dj_database_url
 DATABASES = {
     'default': dj_database_url.config(
         env='DATABASE_URL_TEMP',
-        default='postgis://postgres:postgres@localhost:5432/vigiaa_temp'
+        default='postgis://postgres:postgres@localhost:5432/vigiaa_gen_temp'
     ),
     'oficial': dj_database_url.config(
         env='DATABASE_URL_OFC',
-        default='postgis://postgres:postgres@localhost:5432/vigiaa_ofc'
+        default='postgis://postgres:postgres@localhost:5432/vigiaa_gen_ofc'
     ),
 }
 

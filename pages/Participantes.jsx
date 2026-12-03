@@ -76,7 +76,7 @@ const Participantes = () => {
             <ParticipanteCard
               nome="Vitória W. Pereira"
               cargo="Bolsista"
-              foto={import.meta.env.BASE_URL + 'participantes/vitória.png'}
+              foto={import.meta.env.BASE_URL + 'participantes/vitoriaW.jpeg'}
               lattesUrl="http://lattes.cnpq.br/9979795139998789"
               linkedinUrl="https://www.linkedin.com/in/vitoria-w-pereira/"
             />

@@ -1,6 +1,6 @@
 // --- 1. Variáveis de Configuração Global ---
 const GEOSERVER_WFS_URL = 'http://192.168.70.74:8080/geoserver/wfs';
-const WORKSPACE = 'vigiaa_ofc';
+const WORKSPACE = 'vigiaa_gen';
 const LAYER_CASOS = 'vw_casosposi_se';
 const LAYER_FOCOS_SE = 'vw_focos_aedes_se';
 const LAYER_OVITRAMPAS = 'vw_ovitrampas_se';
@@ -11,9 +11,9 @@ const LAYER_PONTOS_EST = 'vw_pontos_est_se';
 let bairrosWFSLayer;
 let bairrosOfcWFSLayer;
 let setCensWFSLayer;
-let camboriuWFSLayer;
+let munWFSLayer;
 let curvasNivelWFSLayer;
-let setCensDemoCambLayer;
+let setCensDemoMunLayer;
 let focosWFSLayer;
 let peWFSLayer;
 let ovitrampasWFSLayer;
@@ -59,7 +59,7 @@ const declividadePlStyle = function (feature) {
 
 const curvasNivelStyleWFS = function (feature) { return { color: "#faf605", weight: 2, opacity: 1.0 }; };
 const casosPointStyleWFS = function(feature) { return { radius: 5, fillColor: 'red', color: '#000', weight: 1, opacity: 1, fillOpacity: 0.7 }; };
-const camboriuStyleWFS = function(feature) { return { fillColor: '#ffcc00', color: 'black', weight: 1, fillOpacity: 0.5 }; };
+const munStyleWFS = function(feature) { return { fillColor: '#ffcc00', color: 'black', weight: 1, fillOpacity: 0.5 }; };
 const focosStyleWFS = function(feature) { return { radius: 5, fillColor: 'orange', color: '#000', weight: 1, opacity: 1, fillOpacity: 0.7 }; };
 const peStyleWFS = function(feature) { return { radius: 5, fillColor: 'green', color: '#000', weight: 1, opacity: 1, fillOpacity: 0.7 }; };
 const ovitrampasStyleWFS = function(feature) { return { radius: 5, fillColor: 'purple', color: '#000', weight: 1, opacity: 1, fillOpacity: 0.7 }; };
