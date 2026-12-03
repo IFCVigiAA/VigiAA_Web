@@ -556,7 +556,7 @@ def upload_planilhas(request):
     return upload_casos_positivos(request)
 
 
-# --- VIEWS DE EXECUÇÃO / SINCRONIZAÇÃO ---
+# VIEWS DE EXECUÇÃO / SINCRONIZAÇÃO 
 
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])

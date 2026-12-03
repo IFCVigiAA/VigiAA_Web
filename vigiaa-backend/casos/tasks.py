@@ -323,7 +323,27 @@ def task_processar_positivos(
           'nome',
       }
       melhor_linha, max_matches = 0, 0
-      for i, row in df_raw.iterrows():
+
+    from casos.utils.normalizacao import (
+        carregar_mapa_sinonimos,
+        padronizar_bairro,
+        padronizar_logradouro,
+    )
+    mapa_bairros = carregar_mapa_sinonimos(tipo="bairro")
+    mapa_ruas = carregar_mapa_sinonimos(tipo="logradouro")
+    municipio_val = row.get("municipio", "")
+    bairro_padronizado = padronizar_bairro(
+        row.get("bairro"),
+        municipio=municipio_val,
+        mapa_sinonimos=mapa_bairros,
+    )
+    endereco_padronizado = padronizar_logradouro(
+        row.get("endereco"),
+        municipio=municipio_val,
+        mapa_sinonimos=mapa_ruas,
+    )      
+
+    for i, row in df_raw.iterrows():
         valores_linha = set(
             str(v).strip().lower() for v in row.values if pd.notna(v)
         )
@@ -331,7 +351,7 @@ def task_processar_positivos(
         if matches > max_matches:
           max_matches = matches
           melhor_linha = i
-      h_idx = melhor_linha if max_matches >= 2 else 3
+    h_idx = melhor_linha if max_matches >= 2 else 3
 
     df = pd.read_excel(arquivo_path, header=h_idx, engine=engine).dropna(
         how='all'
@@ -559,6 +579,26 @@ def task_geoprocessar_pendentes(self, job_id):
 
         total = len(registros)
         params_gl = []
+        
+        from casos.utils.normalizacao import (
+        carregar_mapa_sinonimos,
+        padronizar_bairro,
+        padronizar_logradouro,
+    )
+        mapa_bairros = carregar_mapa_sinonimos(tipo="bairro")
+        mapa_ruas = carregar_mapa_sinonimos(tipo="logradouro")
+        municipio_val = row.get("municipio", "")
+        bairro_padronizado = padronizar_bairro(
+            row.get("bairro"),
+            municipio=municipio_val,
+            mapa_sinonimos=mapa_bairros,
+    )
+        endereco_padronizado = padronizar_logradouro(
+            row.get("endereco"),
+            municipio=municipio_val,
+            mapa_sinonimos=mapa_ruas,
+    ) 
+
 
         for idx, r in enumerate(registros):
             try:
@@ -720,7 +760,26 @@ def task_processar_focos(self, job_id, arquivo_path, celula_cabecalho=None, mape
             melhor_linha = 0
             max_matches = 0
 
-            for i, row in df_raw.iterrows():
+            from casos.utils.normalizacao import (
+        carregar_mapa_sinonimos,
+        padronizar_bairro,
+        padronizar_logradouro,
+    )
+        mapa_bairros = carregar_mapa_sinonimos(tipo="bairro")
+        mapa_ruas = carregar_mapa_sinonimos(tipo="logradouro")
+        municipio_val = row.get("municipio", "")
+        bairro_padronizado = padronizar_bairro(
+            row.get("bairro"),
+            municipio=municipio_val,
+            mapa_sinonimos=mapa_bairros,
+    )
+        endereco_padronizado = padronizar_logradouro(
+        row.get("endereco"),
+        municipio=municipio_val,
+        mapa_sinonimos=mapa_ruas,
+    )   
+
+        for i, row in df_raw.iterrows():
                 valores_linha = set(_normalizar_texto(str(v)) for v in row.values if pd.notna(v))
                 matches = len(valores_linha.intersection(TERMOS_RECONHECIDOS))
 
@@ -728,12 +787,11 @@ def task_processar_focos(self, job_id, arquivo_path, celula_cabecalho=None, mape
                     max_matches = matches
                     melhor_linha = i
 
-            h_idx = melhor_linha if max_matches >= 3 else 0
+        h_idx = melhor_linha if max_matches >= 3 else 0
 
         df = pd.read_excel(arquivo_path, header=h_idx, engine=engine).dropna(how='all')
         df.columns = [str(c).replace('\n', ' ').strip() for c in df.columns]
 
-        # DE_PARA contendo apenas colunas físicas reais da tabela
         DE_PARA_PADRAO = {
             'n_foco': 'Nº FOCO',
             'regional': 'REGIONAL',
@@ -807,7 +865,7 @@ def task_processar_focos(self, job_id, arquivo_path, celula_cabecalho=None, mape
                         valores.append(None if (pd.isna(val) or str(val).strip().upper() in ['NAN', 'NONE', 'NAT', '']) else str(val).strip())
                 else:
                     if is_contagem:
-                        valores.append(0)  # Evita NULL em colunas numéricas NOT NULL
+                        valores.append(0) 
                     else:
                         valores.append(None)
 
@@ -885,7 +943,26 @@ def task_processar_pontos(self, job_id, arquivo_path, celula_cabecalho=None, map
             melhor_linha = 0
             max_matches = 0
 
-            for i, row in df_raw.iterrows():
+            from casos.utils.normalizacao import (
+        carregar_mapa_sinonimos,
+        padronizar_bairro,
+        padronizar_logradouro,
+    )
+        mapa_bairros = carregar_mapa_sinonimos(tipo="bairro")
+        mapa_ruas = carregar_mapa_sinonimos(tipo="logradouro")
+        municipio_val = row.get("municipio", "")
+        bairro_padronizado = padronizar_bairro(
+            row.get("bairro"),
+            municipio=municipio_val,
+            mapa_sinonimos=mapa_bairros,
+    )
+        endereco_padronizado = padronizar_logradouro(
+        row.get("endereco"),
+        municipio=municipio_val,
+        mapa_sinonimos=mapa_ruas,
+    ) 
+
+        for i, row in df_raw.iterrows():
                 valores_linha = set(_normalizar_texto(str(v)) for v in row.values if pd.notna(v))
                 matches = len(valores_linha.intersection(TERMOS_RECONHECIDOS))
 
@@ -893,7 +970,7 @@ def task_processar_pontos(self, job_id, arquivo_path, celula_cabecalho=None, map
                     max_matches = matches
                     melhor_linha = i
 
-            h_idx = melhor_linha if max_matches >= 3 else 0
+        h_idx = melhor_linha if max_matches >= 3 else 0
 
         df = pd.read_excel(arquivo_path, header=h_idx, engine=engine).dropna(how='all')
         df.columns = [str(c).replace('\n', ' ').strip() for c in df.columns]
@@ -965,7 +1042,6 @@ def task_processar_pontos(self, job_id, arquivo_path, celula_cabecalho=None, map
                         val_num = pd.to_numeric(val, errors='coerce')
                         valores_finais.append(0 if pd.isna(val_num) else int(val_num))
                     elif campo_bd == 'municipio':
-                        # Fallback defensivo NOT NULL
                         v_str = str(val).strip() if pd.notna(val) else ""
                         valores_finais.append(v_str if v_str and v_str.upper() not in ['NAN', 'NONE', 'NULL'] else "CAMBORIÚ")
                     elif campo_bd == 'numero':
@@ -1057,6 +1133,25 @@ def task_processar_armadilhas(self, job_id, arquivo_path, celula_cabecalho=None,
 
         campos_sql = list(DE_PARA.keys())
         registros = []
+
+        from casos.utils.normalizacao import (
+        carregar_mapa_sinonimos,
+        padronizar_bairro,
+        padronizar_logradouro,
+    )
+        mapa_bairros = carregar_mapa_sinonimos(tipo="bairro")
+        mapa_ruas = carregar_mapa_sinonimos(tipo="logradouro")
+        municipio_val = row.get("municipio", "")
+        bairro_padronizado = padronizar_bairro(
+            row.get("bairro"),
+            municipio=municipio_val,
+            mapa_sinonimos=mapa_bairros,
+    )
+        endereco_padronizado = padronizar_logradouro(
+        row.get("endereco"),
+        municipio=municipio_val,
+        mapa_sinonimos=mapa_ruas,
+    ) 
 
         for idx, r in df.iterrows():
             col_lat = DE_PARA.get('latitude')
@@ -1222,7 +1317,27 @@ def task_processar_ovitrampas(
       }
 
       melhor_linha, max_matches = 0, 0
-      for i, row in df_raw.iterrows():
+      
+      from casos.utils.normalizacao import (
+        carregar_mapa_sinonimos,
+        padronizar_bairro,
+        padronizar_logradouro,
+    )
+    mapa_bairros = carregar_mapa_sinonimos(tipo="bairro")
+    mapa_ruas = carregar_mapa_sinonimos(tipo="logradouro")
+    municipio_val = row.get("municipio", "")
+    bairro_padronizado = padronizar_bairro(
+            row.get("bairro"),
+            municipio=municipio_val,
+            mapa_sinonimos=mapa_bairros,
+    )
+    endereco_padronizado = padronizar_logradouro(
+        row.get("endereco"),
+        municipio=municipio_val,
+        mapa_sinonimos=mapa_ruas,
+    ) 
+      
+    for i, row in df_raw.iterrows():
         valores_linha = set(
             str(v).strip().lower() for v in row.values if str(v).strip() != ''
         )
@@ -1231,7 +1346,7 @@ def task_processar_ovitrampas(
           max_matches = matches
           melhor_linha = i
 
-      h_idx = melhor_linha if max_matches >= 2 else 0
+    h_idx = melhor_linha if max_matches >= 2 else 0
 
     df = pd.read_excel(
         arquivo_path, header=h_idx, engine=engine, keep_default_na=False

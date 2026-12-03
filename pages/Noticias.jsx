@@ -2,13 +2,14 @@ import React, { useState, useEffect } from 'react';
 import './Noticias.css';
 import NavBar from '../components/NavBar';
 import Footer from '../components/Footer';
+import { useNavigate } from 'react-router-dom';
 
 export default function Noticias() {
   const [noticias, setNoticias] = useState([]);
   const [noticiaSelecionada, setNoticiaSelecionada] = useState(null);
   const [carregando, setCarregando] = useState(true);
   const [isAdmin, setIsAdmin] = useState(false);
-
+  const navigate = useNavigate();
   const [modalCadastroAberta, setModalCadastroAberta] = useState(false);
   const [noticiaEditandoId, setNoticiaEditandoId] = useState(null);
   const [imagemAtualUrl, setImagemAtualUrl] = useState(null);
@@ -22,7 +23,7 @@ export default function Noticias() {
     expiration_date: '',
     image: null,
   });
-
+  
   const carregarNoticias = () => {
     setCarregando(true);
     fetch('/api/casos/noticias/')
@@ -202,12 +203,12 @@ export default function Noticias() {
             </button>
           ) : (
             <button
-              type="button"
-              className="btn-admin-login"
-              onClick={() => (window.location.href = '/login?next=/Noticias')}
-            >
-              Área Administrativa
-            </button>
+            type="button"
+            className="btn-admin-login"
+            onClick={() => navigate('/Login?next=/Noticias')}
+          >
+            Área Administrativa
+          </button>
           )}
         </header>
 
@@ -336,7 +337,7 @@ export default function Noticias() {
                     required
                     value={form.title}
                     onChange={(e) => setForm({ ...form, title: e.target.value })}
-                    placeholder="Ex: Mutirão de limpeza contra a dengue neste sábado"
+                    placeholder="Título"
                   />
                 </label>
 
