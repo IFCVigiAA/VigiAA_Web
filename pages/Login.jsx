@@ -1,11 +1,15 @@
 import { useState } from "react";
 import "./Login.css";
 import { FiArrowLeft } from "react-icons/fi";
+import { useNavigate, useSearchParams } from 'react-router-dom';
 
 export default function Login() {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
+  const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const nextUrl = searchParams.get('next') || '/UploadPlanilhas';
 
   async function handleLogin(e) {
     e.preventDefault();
@@ -28,7 +32,7 @@ export default function Login() {
       localStorage.setItem("access", data.access);
       localStorage.setItem("refresh", data.refresh);
 
-      window.location.href = "/UploadPlanilhas";
+      navigate(nextUrl, { replace: true });
     } catch (err) {
       setError("Usuário ou senha incorretos");
     }
