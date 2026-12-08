@@ -7,6 +7,8 @@ const NavBar = () => {
   const [showModal, setShowModal] = useState(false);
   const [showMenu, setShowMenu] = useState(false);
   const [isLogged, setIsLogged] = useState(false);
+  const [municipios, setMunicipios] = useState([]);
+  const [municipioAtivo, setMunicipioAtivo] = useState(null);
   const [menuPos, setMenuPos] = useState({ top: 60, left: 0 });
 
   const modalRef = useRef(null);
@@ -37,17 +39,61 @@ const NavBar = () => {
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  // Checagem rápida de Login
+  // Checa login e busca municípios permitidos em /api/casos/me/
   useEffect(() => {
     const token = localStorage.getItem('access') || localStorage.getItem('token');
-    setIsLogged(!!token);
+    if (!token) {
+      setIsLogged(false);
+      setMunicipios([]);
+      setMunicipioAtivo(null);
+      localStorage.removeItem('municipio_ativo');
+      return;
+    }
+
+    setIsLogged(true);
+
+    fetch('/api/casos/me/', {
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+    })
+      .then((res) => {
+        if (!res.ok) throw new Error('Não autenticado');
+        return res.json();
+      })
+      .then((data) => {
+        const lista = data.municipios || [];
+        setMunicipios(lista);
+
+        if (lista.length > 0) {
+          const salvo = JSON.parse(localStorage.getItem('municipio_ativo') || 'null');
+          const valido = lista.find((m) => m.id === salvo?.id) || lista[0];
+          setMunicipioAtivo(valido);
+          localStorage.setItem('municipio_ativo', JSON.stringify(valido));
+          window.dispatchEvent(new CustomEvent('municipioAlterado', { detail: valido }));
+        }
+      })
+      .catch(() => {
+        setMunicipios([]);
+      });
   }, [location.pathname]);
+
+  const handleTrocaMunicipio = (e) => {
+    const idSelecionado = Number(e.target.value);
+    const selecionado = municipios.find((m) => m.id === idSelecionado);
+    if (!selecionado) return;
+
+    setMunicipioAtivo(selecionado);
+    localStorage.setItem('municipio_ativo', JSON.stringify(selecionado));
+    window.dispatchEvent(new CustomEvent('municipioAlterado', { detail: selecionado }));
+  };
 
   // Função de logout
   const handleLogout = async () => {
     localStorage.removeItem('access');
     localStorage.removeItem('refresh');
     localStorage.removeItem('token');
+    localStorage.removeItem('municipio_ativo');
     sessionStorage.clear();
 
     try {
@@ -60,6 +106,8 @@ const NavBar = () => {
     }
 
     setIsLogged(false);
+    setMunicipios([]);
+    setMunicipioAtivo(null);
     setShowMenu(false);
     navigate('/');
   };
@@ -76,10 +124,10 @@ const NavBar = () => {
         </NavLink>
       </div>
 
-      <button 
-        className="hamburger-menu" 
-        onClick={toggleMenu} 
-        aria-label={showMenu ? "Fechar Menu" : "Abrir Menu"}
+      <button
+        className="hamburger-menu"
+        onClick={toggleMenu}
+        aria-label={showMenu ? 'Fechar Menu' : 'Abrir Menu'}
       >
         {showMenu ? '✕' : '☰'}
       </button>
@@ -178,6 +226,30 @@ const NavBar = () => {
         >
           Publicações
         </NavLink>
+
+        {isLogged && municipios.length > 0 && (
+          <select
+            value={municipioAtivo?.id || ''}
+            onChange={handleTrocaMunicipio}
+            disabled={municipios.length === 1}
+            aria-label="Selecionar município"
+            style={{
+              backgroundColor: 'rgba(255, 255, 255, 0.12)',
+              color: '#fff',
+              border: '1px solid rgba(255, 255, 255, 0.3)',
+              borderRadius: '6px',
+              padding: '6px 10px',
+              fontSize: '0.9rem',
+              cursor: municipios.length > 1 ? 'pointer' : 'default',
+            }}
+          >
+            {municipios.map((m) => (
+              <option key={m.id} value={m.id} style={{ color: '#111' }}>
+                {m.nome}
+              </option>
+            ))}
+          </select>
+        )}
 
         {isLogged && (
           <button
