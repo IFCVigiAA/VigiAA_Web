@@ -346,3 +346,30 @@ class OvitrampaTemp(models.Model):
     class Meta:
         db_table = "ovitrampas_temp"
         managed = False  
+        
+class Municipio(models.Model):
+    nome = models.CharField(max_length=120)          # ex: "Camboriú"
+    uf = models.CharField(max_length=2, default="SC")
+    codigo_ibge = models.CharField(max_length=10, unique=True) # ex: "4203204"
+    schema_nome = models.CharField(max_length=60, unique=True) # ex: "public" ou "mun_camboriu"
+    latitude = models.FloatField(default=-27.0247)
+    longitude = models.FloatField(default=-48.6542)
+    zoom = models.IntegerField(default=13)
+    ativo = models.BooleanField(default=True)
+
+    def __str__(self):
+        return f"{self.nome} - {self.uf}"
+
+
+class PerfilUsuario(models.Model):
+    user = models.OneToOneField(
+        "auth.User", on_delete=models.CASCADE, related_name="perfil"
+    )
+    municipios = models.ManyToManyField(
+        Municipio,
+        blank=True,
+        help_text="Municípios que este usuário pode gerenciar. Se for Superuser, enxerga todos.",
+    )
+
+    def __str__(self):
+        return f"Perfil: {self.user.username}"

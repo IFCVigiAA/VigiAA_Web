@@ -3,6 +3,7 @@ import re
 import json
 from .models import LogSincronizacao
 from .models import Noticia
+from .models import Municipio
 import unicodedata
 import pandas as pd
 from django.db import connections
@@ -464,11 +465,31 @@ def config_municipio_ativo(request):
 @permission_classes([IsAuthenticated])
 def me(request):
     u = request.user
+    if u.is_superuser:
+        qs = Municipio.objects.filter(ativo=True)
+    elif hasattr(u, "perfil"):
+        qs = u.perfil.municipios.filter(ativo=True)
+    else:
+        qs = Municipio.objects.none()
+
+    municipios = [
+        {
+            "id": m.id,
+            "nome": f"{m.nome} - {m.uf}",
+            "codigo_ibge": m.codigo_ibge,
+            "schema": m.schema_nome,
+            "center": [m.latitude, m.longitude],
+            "zoom": m.zoom,
+        }
+        for m in qs
+    ]
+
     return JsonResponse({
         "authenticated": True,
         "username": u.username,
         "is_staff": u.is_staff,
         "is_superuser": u.is_superuser,
+        "municipios": municipios,
     })
 
 
