@@ -461,8 +461,8 @@ window.onload = async function() {
     try {
         centro = await obterCentroMapa();
     } catch (err) {
-        exibirAvisoSemMunicipio('Município não configurado ou indisponível no banco. Selecione um município para carregar o mapa.');
-        return;
+        console.warn('Falha ao obter centro do mapa pela API, usando Camboriú como padrão:', err);
+        centro = [-27.0247, -48.6542];
     }
 
     map = L.map('mapid').setView(centro, DEFAULT_ZOOM);
