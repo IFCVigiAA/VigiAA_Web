@@ -28,6 +28,21 @@ from .tasks import (
     task_processar_ovitrampas,
 )
 
+CAMBORIU_FALLBACK = {
+    "cd_mun": "4203204",
+    "nome": "Camboriú",
+    "uf_nome": "Santa Catarina",
+    "uf": "SC",
+    "centro": {
+        "lat": -27.0247,
+        "lng": -48.6542,
+    },
+    "bounds": [
+        [-27.1310, -48.7450],
+        [-26.9740, -48.5910],
+    ],
+}
+
 CAMPOS_BANCO_POR_TIPO = {
     'casos': {
         'local_atendimento': 'Local de Notificação / Atendimento',
@@ -119,6 +134,7 @@ CAMPOS_BANCO_POR_TIPO = {
     },
 }
 
+
 def _serializar_noticia(n, request):
     return {
         "id": n.id,
@@ -128,6 +144,7 @@ def _serializar_noticia(n, request):
         "text": n.text,
         "expiration_date": n.expiration_date.isoformat() if n.expiration_date else None,
     }
+
 
 @api_view(["GET", "POST"])
 @parser_classes([MultiPartParser, FormParser, JSONParser])
@@ -176,6 +193,7 @@ def noticias_view(request):
     noticia.save(using="oficial")
 
     return Response(_serializar_noticia(noticia, request), status=status.HTTP_201_CREATED)
+
 
 @api_view(["PATCH", "DELETE"])
 @parser_classes([MultiPartParser, FormParser, JSONParser])
@@ -241,24 +259,38 @@ def noticia_detalhe_view(request, noticia_id):
     noticia.save(using="oficial")
     return Response(_serializar_noticia(noticia, request))
 
+
 def centro_mapa(request):
+    municipio_id = request.GET.get("municipio_id")
+    if municipio_id:
+        m = Municipio.objects.filter(id=municipio_id, ativo=True).first()
+        if m and m.latitude is not None and m.longitude is not None:
+            return JsonResponse({'lat': float(m.latitude), 'lon': float(m.longitude)})
+
     db_alias = 'oficial' if 'oficial' in connections else 'default'
-    with connections[db_alias].cursor() as cursor:
-        cursor.execute("""
-            SELECT
-                latitude::double precision AS lat,
-                longitude::double precision AS lon
-            FROM vw_municipio
-            WHERE latitude IS NOT NULL
-              AND longitude IS NOT NULL
-            LIMIT 1;
-        """)
-        row = cursor.fetchone()
+    try:
+        with connections[db_alias].cursor() as cursor:
+            cursor.execute("""
+                SELECT
+                    latitude::double precision AS lat,
+                    longitude::double precision AS lon
+                FROM vw_municipio
+                WHERE latitude IS NOT NULL
+                  AND longitude IS NOT NULL
+                LIMIT 1;
+            """)
+            row = cursor.fetchone()
+        if row:
+            return JsonResponse({'lat': row[0], 'lon': row[1]})
+    except Exception:
+        pass
 
-    if not row:
-        return JsonResponse({'error': 'Coordenadas não encontradas em vw_municipio'}, status=404)
+    # Fallback garantido para Camboriú caso vw_municipio não exista ou esteja vazia
+    return JsonResponse({
+        'lat': CAMBORIU_FALLBACK["centro"]["lat"],
+        'lon': CAMBORIU_FALLBACK["centro"]["lng"],
+    })
 
-    return JsonResponse({'lat': row[0], 'lon': row[1]})
 
 def _salvar_arquivo_temporario(job_id, arquivo):
     """Salva o arquivo em media/temp_uploads para que o Celery possa acessá-lo."""
@@ -311,7 +343,7 @@ def _normalizar_texto(texto):
 def municipios_disponiveis(request):
     """Busca municípios na tabela nacional municipios_br_ibge sem depender de extensão externa."""
     q = str(request.GET.get("q", "")).strip()
-    db_alias = 'ofc' if 'ofc' in connections else 'default'
+    db_alias = 'oficial' if 'oficial' in connections else 'default'
     acentos = 'ÁÀÂÃÄÉÈÊËÍÌÎÏÓÒÔÕÖÚÙÛÜÇáàâãäéèêëíìîïóòôõöúùûüç'
     sem_acentos = 'AAAAAEEEEIIIIOOOOOUUUUCaaaaaeeeeiiiiooooouuuuc'
 
@@ -361,7 +393,7 @@ def definir_municipio(request):
     if not cd_mun or not re.match(r'^\d{7}$', cd_mun):
         return Response({"erro": "Código IBGE (cd_mun) inválido."}, status=400)
 
-    db_alias = 'ofc' if 'ofc' in connections else 'default'
+    db_alias = 'oficial' if 'oficial' in connections else 'default'
     try:
         with connections[db_alias].cursor() as cursor:
             cursor.execute("""
@@ -415,8 +447,8 @@ def definir_municipio(request):
 @api_view(["GET"])
 @permission_classes([AllowAny])
 def config_municipio_ativo(request):
-    """Retorna os metadados e coordenadas centrais da cidade configurada na vw_municipio."""
-    db_alias = 'ofc' if 'ofc' in connections else 'default'
+    """Retorna os metadados e coordenadas centrais da cidade configurada (com fallback para Camboriú)."""
+    db_alias = 'oficial' if 'oficial' in connections else 'default'
     try:
         with connections[db_alias].cursor() as cursor:
             cursor.execute("""
@@ -436,25 +468,26 @@ def config_municipio_ativo(request):
             """)
             row = cursor.fetchone()
 
-        if not row:
-            return Response({"erro": "Município não configurado na vw_municipio"}, status=404)
+        if row:
+            return Response({
+                "cd_mun": row[0],
+                "nome": row[1],
+                "uf_nome": row[2],
+                "uf": row[3],
+                "centro": {
+                    "lat": float(row[4]),
+                    "lng": float(row[5]),
+                },
+                "bounds": [
+                    [float(row[7]), float(row[6])],
+                    [float(row[9]), float(row[8])],
+                ],
+            })
+    except Exception:
+        pass
 
-        return Response({
-            "cd_mun": row[0],
-            "nome": row[1],
-            "uf_nome": row[2],
-            "uf": row[3],
-            "centro": {
-                "lat": float(row[4]),
-                "lng": float(row[5]),
-            },
-            "bounds": [
-                [float(row[7]), float(row[6])],
-                [float(row[9]), float(row[8])],
-            ],
-        })
-    except Exception as e:
-        return Response({"erro": str(e)}, status=500)
+    # Fallback automático para Camboriú caso a vw_municipio não exista ou esteja vazia
+    return Response(CAMBORIU_FALLBACK)
 
 
 # ==============================================================================
@@ -647,7 +680,7 @@ def extrair_cabecalho_e_sugerir(request):
                 'tipo': ['TIPO'],
                 'latitude': ['LATITUDE', 'LAT'],
                 'longitude': ['LONGITUDE', 'LONG', 'LNG'],
-                'acoes': ['AÇÕES (BRI, UBV E OUTRAS)', 'AÇÕES'],
+                'acoes': ['AÇÕES (BRI, UBV E Outras)', 'AÇÕES'],
             },
             'pontos': {
                 'codigo': ['Nº PE / CÓDIGO', 'Nº PE', 'N° PE', 'CÓDIGO PE', 'CÓDIGO', 'PE'],

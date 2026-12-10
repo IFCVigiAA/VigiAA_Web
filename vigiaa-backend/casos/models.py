@@ -348,10 +348,10 @@ class OvitrampaTemp(models.Model):
         managed = False  
         
 class Municipio(models.Model):
-    nome = models.CharField(max_length=120)          # ex: "Camboriú"
+    nome = models.CharField(max_length=120)
     uf = models.CharField(max_length=2, default="SC")
-    codigo_ibge = models.CharField(max_length=10, unique=True) # ex: "4203204"
-    schema_nome = models.CharField(max_length=60, unique=True) # ex: "public" ou "mun_camboriu"
+    codigo_ibge = models.CharField(max_length=10, unique=True)
+    schema_nome = models.CharField(max_length=60, unique=True) 
     latitude = models.FloatField(default=-27.0247)
     longitude = models.FloatField(default=-48.6542)
     zoom = models.IntegerField(default=13)
