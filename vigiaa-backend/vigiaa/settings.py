@@ -42,7 +42,7 @@ SECRET_KEY = env('SECRET_KEY', default='django-insecure-padrao-caso-nao-tenha-no
 DEBUG = env('DEBUG')
 
 # Hosts permitidos dinâmicos (puxa o IP atual da máquina via .env se necessário)
-ALLOWED_HOSTS = ["localhost", "127.0.0.1", "192.168.70.74", "desktop-m6ukbn7.local"]
+ALLOWED_HOSTS = ["localhost", "127.0.0.1"]
 
 #Media para as notícias
 MEDIA_URL = '/media/'
