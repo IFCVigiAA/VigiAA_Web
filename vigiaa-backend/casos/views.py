@@ -305,8 +305,8 @@ def centro_mapa(request):
     municipio_id = request.GET.get("municipio_id")
     schema = (request.GET.get("schema") or "").strip()
 
+    m = None
     try:
-        m = None
         if municipio_id:
             m = Municipio.objects.filter(id=municipio_id, ativo=True).first()
         elif schema and SCHEMA_REGEX.match(schema):
@@ -325,21 +325,28 @@ def centro_mapa(request):
     except Exception:
         pass
 
+    # Fallback inteligente: se achou o schema (ex: mun_lages) ou recebeu via query, busca na vw_municipio desse schema
+    target_schema = (m.schema_nome if m else None) or (schema if SCHEMA_REGEX.match(schema) else 'public')
     db_alias = 'oficial' if 'oficial' in connections else 'default'
     try:
         with connections[db_alias].cursor() as cursor:
-            cursor.execute("""
+            cursor.execute(f"""
                 SELECT
                     latitude::double precision AS lat,
                     longitude::double precision AS lon
-                FROM vw_municipio
+                FROM "{target_schema}".vw_municipio
                 WHERE latitude IS NOT NULL
                   AND longitude IS NOT NULL
                 LIMIT 1;
             """)
             row = cursor.fetchone()
         if row:
-            return JsonResponse({'lat': row[0], 'lon': row[1]})
+            return JsonResponse({
+                'lat': row[0],
+                'lon': row[1],
+                'zoom': (m.zoom if m and m.zoom else 13),
+                'schema': target_schema,
+            })
     except Exception:
         pass
 
@@ -349,6 +356,7 @@ def centro_mapa(request):
         'zoom': 13,
         'schema': 'public',
     })
+
 
 
 def _salvar_arquivo_temporario(job_id, arquivo):
