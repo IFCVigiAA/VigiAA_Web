@@ -31,7 +31,7 @@ def rodar_sincronizacao(job_id):
         proc.mensagem = "Iniciando sincronização"
         proc.save()
 
-        call_command("sincronizar_oficial", stdout=out, stderr=err)
+        call_command("sincronizar_oficial", stdout=out, stderr=err, schema=schema)
 
         proc.progresso = 90
         proc.mensagem = "Finalizando sincronização"

@@ -14,14 +14,16 @@ from pathlib import Path
 from datetime import timedelta
 import environ  # Importa o django-environ
 import platform
+import dj_database_url
 
 # 1. Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 # 2. Inicializa o environment manager
 env = environ.Env(
-    # Define tipos padrão caso a variável não exista no .env
-    DEBUG=(bool, True) 
+    DEBUG=(bool, True),
+    ALLOWED_HOSTS=(list, ["*"]),
+    CORS_ALLOW_ALL_ORIGINS=(bool, True),
 )
 
 # 3. Lê o arquivo .env localizado na raiz do projeto (Formato universal Path)
@@ -32,24 +34,20 @@ MEDIA_ROOT = BASE_DIR / 'media'
 STATIC_ROOT = BASE_DIR / 'staticfiles'
 TEMPLATE_DIR = BASE_DIR / 'templates'
 
-# Quick-start development settings - unsuitable for production
-# See https://docs.djangoproject.com/en/5.2/howto/deployment/checklist/
-
 # SECURITY WARNING: keep the secret key used in production secret!
 SECRET_KEY = env('SECRET_KEY', default='django-insecure-padrao-caso-nao-tenha-no-env')
 
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = env('DEBUG')
 
-# Hosts permitidos dinâmicos (puxa o IP atual da máquina via .env se necessário)
-ALLOWED_HOSTS = ["localhost", "127.0.0.1"]
 
-#Media para as notícias
+ALLOWED_HOSTS = env.list('ALLOWED_HOSTS', default=['*'])
+
+
+# Media para as notícias
 MEDIA_URL = '/media/'
-MEDIA_ROOT = BASE_DIR / 'media'
 
 # Application definition
-
 INSTALLED_APPS = [
     'django.contrib.admin',
     'django.contrib.auth',
@@ -58,28 +56,27 @@ INSTALLED_APPS = [
     'django.contrib.sessions',
     'django.contrib.messages',
     'django.contrib.staticfiles',
-    "corsheaders",
-    "casos",    
-    "rest_framework",    
+    'corsheaders',
+    'casos',
+    'rest_framework',
 ]
 
 SESSION_COOKIE_SAMESITE = "Lax"
 
-# Origens de CORS dinâmicas mapeando localhost, IP e o Hostname local
-CORS_ALLOWED_ORIGINS = [
-    "http://localhost:5173",
-    "http://127.0.0.1:5173",
-    "http://192.168.70.74:5173",
-    "http://desktop-m6ukbn7.local:5173",
-    "http://127.0.0.1:8000",
-]
-
+# Libera CORS para qualquer IP da rede local (via django-cors-headers)
+CORS_ALLOW_ALL_ORIGINS = env.bool('CORS_ALLOW_ALL_ORIGINS', default=True)
 CORS_ALLOW_CREDENTIALS = True
-CSRF_TRUSTED_ORIGINS = [
-    'http://localhost:5173',
-    'http://127.0.0.1:5173',
-    'http://127.0.0.1:8000',
-]
+
+# Origens confiáveis para CSRF (pode adicionar domínios/IPs extras no .env separados por vírgula)
+CSRF_TRUSTED_ORIGINS = env.list(
+    'CSRF_TRUSTED_ORIGINS',
+    default=[
+        'http://localhost:5173',
+        'http://127.0.0.1:5173',
+        'http://localhost:8000',
+        'http://127.0.0.1:8000',
+    ],
+)
 
 MIDDLEWARE = [
     "corsheaders.middleware.CorsMiddleware",
@@ -98,18 +95,20 @@ CELERY_RESULT_BACKEND = env('CELERY_RESULT_BACKEND', default='redis://localhost:
 CELERY_ACCEPT_CONTENT = ['json']
 CELERY_TASK_SERIALIZER = 'json'
 CELERY_TASK_ALWAYS_EAGER = False
+
 CACHES = {
     "default": {
         "BACKEND": "django.core.cache.backends.redis.RedisCache",
-        "LOCATION": "redis://localhost:6379/1",
+        "LOCATION": env('REDIS_CACHE_URL', default='redis://localhost:6379/1'),
     }
 }
+
 ROOT_URLCONF = 'vigiaa.urls'
 
 TEMPLATES = [
     {
         'BACKEND': 'django.template.backends.django.DjangoTemplates',
-        'DIRS': [TEMPLATE_DIR],  
+        'DIRS': [TEMPLATE_DIR],
         'APP_DIRS': True,
         'OPTIONS': {
             'context_processors': [
@@ -122,11 +121,6 @@ TEMPLATES = [
 ]
 
 WSGI_APPLICATION = 'vigiaa.wsgi.application'
-
-
-# Bancos de Dados dinâmicos usando dj-database-url mapeado direto do seu .env
-# (Evita expor usuário e senha fixos no código do repositório)
-import dj_database_url
 
 DATABASES = {
     'default': dj_database_url.config(
@@ -146,16 +140,14 @@ REST_FRAMEWORK = {
 }
 
 SIMPLE_JWT = {
-    "ACCESS_TOKEN_LIFETIME": timedelta(minutes=60),  
-    "REFRESH_TOKEN_LIFETIME": timedelta(days=1),  
+    "ACCESS_TOKEN_LIFETIME": timedelta(minutes=60),
+    "REFRESH_TOKEN_LIFETIME": timedelta(days=1),
     "ROTATE_REFRESH_TOKENS": False,
     "BLACKLIST_AFTER_ROTATION": False,
     "AUTH_HEADER_TYPES": ("Bearer",),
 }
 
 # Password validation
-# https://docs.djangoproject.com/en/5.2/ref/settings/#auth-password-validators
-
 AUTH_PASSWORD_VALIDATORS = [
     {
         'NAME': 'django.contrib.auth.password_validation.UserAttributeSimilarityValidator',
@@ -171,29 +163,17 @@ AUTH_PASSWORD_VALIDATORS = [
     },
 ]
 
-
 # Internationalization
-# https://docs.djangoproject.com/en/5.2/topics/i18n/
-
-LANGUAGE_CODE = 'pt-br'  # Ajustado para o padrão brasileiro
-
-TIME_ZONE = 'America/Sao_Paulo'  # Ajustado para o fuso horário local de SC
-
+LANGUAGE_CODE = 'pt-br'
+TIME_ZONE = 'America/Sao_Paulo'
 USE_I18N = True
-
 USE_TZ = True
 
-
 # Static files (CSS, JavaScript, Images)
-# https://docs.djangoproject.com/en/5.2/howto/static-files/
-
 STATIC_URL = 'static/'
 
 # Default primary key field type
-# https://docs.djangoproject.com/en/5.2/ref/settings/#default-auto-field
-
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
-
 
 # Configuração Automática e Universal do GeoDjango (Windows vs Linux)
 if platform.system() == "Windows":
@@ -201,6 +181,6 @@ if platform.system() == "Windows":
     GEOS_LIBRARY_PATH = r'C:\Users\geati\AppData\Local\Programs\OSGeo4W\bin\geos_c.dll'
     os.environ['PATH'] = r'C:\Users\geati\AppData\Local\Programs\OSGeo4W;' + ';' + os.environ.get('PATH', '')
 else:
-    # No Linux (Ubuntu), o GeoDjango localiza as bibliotecas .so automaticamente 
+    # No Linux (Ubuntu/Docker), o GeoDjango localiza as bibliotecas .so automaticamente 
     # desde que o pacote gdal-bin esteja instalado globalmente no sistema.
     pass

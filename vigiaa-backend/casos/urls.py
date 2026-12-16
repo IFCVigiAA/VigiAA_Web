@@ -5,11 +5,11 @@ from casos.importadores.armadilhas import upload_armadilhas
 from casos.importadores.pontos import upload_pontos_estrategicos
 from casos.importadores.positivos import upload_casos_positivos
 from casos.importadores.ovitrampas import upload_ovitrampas
-from casos.sincronizar import sincronizar_oficial_api
 from .views import me
 from django.contrib.auth import views as auth_views
 from .views import status_processamento
 from .views import disparar_geoprocessamento
+from .views import sincronizar_oficial_api
 from . import views
 
 urlpatterns = [

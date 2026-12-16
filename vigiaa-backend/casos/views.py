@@ -1,9 +1,6 @@
 import os
 import re
 import json
-from .models import LogSincronizacao
-from .models import Noticia
-from .models import Municipio
 import unicodedata
 import pandas as pd
 from django.db import connections
@@ -12,13 +9,17 @@ from django.conf import settings
 from django.http import JsonResponse
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
-from django.contrib.auth.decorators import login_required
-from rest_framework.decorators import api_view, permission_classes
+from rest_framework.decorators import api_view, permission_classes, parser_classes
 from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated, AllowAny
+from rest_framework.exceptions import PermissionDenied
 from rest_framework import status
-from rest_framework.decorators import api_view, parser_classes
 from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
+from .models import (
+    LogSincronizacao,
+    Noticia,
+    Municipio,
+)
 from .tasks import (
     task_processar_positivos,
     task_processar_pontos,
@@ -26,13 +27,17 @@ from .tasks import (
     task_processar_armadilhas,
     task_geoprocessar_pendentes,
     task_processar_ovitrampas,
+    task_sincronizar_oficial,
 )
+
+SCHEMA_REGEX = re.compile(r'^[a-zA-Z_][a-zA-Z0-9_]*$')
 
 CAMBORIU_FALLBACK = {
     "cd_mun": "4203204",
     "nome": "Camboriú",
     "uf_nome": "Santa Catarina",
     "uf": "SC",
+    "schema": "public",
     "centro": {
         "lat": -27.0247,
         "lng": -48.6542,
@@ -133,6 +138,42 @@ CAMPOS_BANCO_POR_TIPO = {
         'acoes': 'Ações (BRI, UBV e Outras)',
     },
 }
+
+
+def _resolver_schema_usuario(request):
+    """Extrai o schema enviado pelo frontend e valida se o usuário possui acesso a ele."""
+    raw_schema = None
+    if hasattr(request, "data") and isinstance(request.data, dict):
+        raw_schema = request.data.get("schema")
+    if not raw_schema and hasattr(request, "POST"):
+        raw_schema = request.POST.get("schema")
+    if not raw_schema and hasattr(request, "query_params"):
+        raw_schema = request.query_params.get("schema")
+    if not raw_schema and hasattr(request, "GET"):
+        raw_schema = request.GET.get("schema")
+
+    schema = str(raw_schema or "public").strip()
+
+    if not SCHEMA_REGEX.match(schema):
+        raise PermissionDenied("Nome de schema inválido.")
+
+    user = request.user
+    if user.is_superuser:
+        if schema == "public" or Municipio.objects.filter(schema_nome=schema, ativo=True).exists():
+            return schema
+        raise PermissionDenied("Município não encontrado ou inativo.")
+
+    perfil = getattr(user, "perfil", None)
+    if not perfil:
+        raise PermissionDenied("Usuário sem perfil de município vinculado.")
+
+    permitidos = set(
+        perfil.municipios.filter(ativo=True).values_list("schema_nome", flat=True)
+    )
+    if schema not in permitidos:
+        raise PermissionDenied(f"Você não tem permissão para acessar o schema '{schema}'.")
+
+    return schema
 
 
 def _serializar_noticia(n, request):
@@ -262,10 +303,27 @@ def noticia_detalhe_view(request, noticia_id):
 
 def centro_mapa(request):
     municipio_id = request.GET.get("municipio_id")
-    if municipio_id:
-        m = Municipio.objects.filter(id=municipio_id, ativo=True).first()
+    schema = (request.GET.get("schema") or "").strip()
+
+    try:
+        m = None
+        if municipio_id:
+            m = Municipio.objects.filter(id=municipio_id, ativo=True).first()
+        elif schema and SCHEMA_REGEX.match(schema):
+            m = Municipio.objects.filter(schema_nome=schema, ativo=True).first()
+        else:
+            # Pega automaticamente o município configurado na instalação
+            m = Municipio.objects.filter(ativo=True).first()
+
         if m and m.latitude is not None and m.longitude is not None:
-            return JsonResponse({'lat': float(m.latitude), 'lon': float(m.longitude)})
+            return JsonResponse({
+                'lat': float(m.latitude),
+                'lon': float(m.longitude),
+                'zoom': m.zoom or 13,
+                'schema': m.schema_nome,
+            })
+    except Exception:
+        pass
 
     db_alias = 'oficial' if 'oficial' in connections else 'default'
     try:
@@ -285,10 +343,11 @@ def centro_mapa(request):
     except Exception:
         pass
 
-    # Fallback garantido para Camboriú caso vw_municipio não exista ou esteja vazia
     return JsonResponse({
         'lat': CAMBORIU_FALLBACK["centro"]["lat"],
         'lon': CAMBORIU_FALLBACK["centro"]["lng"],
+        'zoom': 13,
+        'schema': 'public',
     })
 
 
@@ -448,6 +507,25 @@ def definir_municipio(request):
 @permission_classes([AllowAny])
 def config_municipio_ativo(request):
     """Retorna os metadados e coordenadas centrais da cidade configurada (com fallback para Camboriú)."""
+    schema = (request.GET.get("schema") or "").strip()
+    if schema and SCHEMA_REGEX.match(schema):
+        try:
+            m = Municipio.objects.filter(schema_nome=schema, ativo=True).first()
+            if m and m.latitude is not None and m.longitude is not None:
+                return Response({
+                    "cd_mun": m.codigo_ibge,
+                    "nome": m.nome,
+                    "uf_nome": m.uf,
+                    "uf": m.uf,
+                    "schema": m.schema_nome,
+                    "centro": {
+                        "lat": float(m.latitude),
+                        "lng": float(m.longitude),
+                    },
+                })
+        except Exception:
+            pass
+
     db_alias = 'oficial' if 'oficial' in connections else 'default'
     try:
         with connections[db_alias].cursor() as cursor:
@@ -474,6 +552,7 @@ def config_municipio_ativo(request):
                 "nome": row[1],
                 "uf_nome": row[2],
                 "uf": row[3],
+                "schema": "public",
                 "centro": {
                     "lat": float(row[4]),
                     "lng": float(row[5]),
@@ -486,7 +565,6 @@ def config_municipio_ativo(request):
     except Exception:
         pass
 
-    # Fallback automático para Camboriú caso a vw_municipio não exista ou esteja vazia
     return Response(CAMBORIU_FALLBACK)
 
 
@@ -542,6 +620,7 @@ def status_processamento(request, job_id):
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
 def upload_casos_positivos(request):
+    schema = _resolver_schema_usuario(request)
     arquivo = request.FILES.get("positivos")
     if not arquivo:
         return JsonResponse({"erro": "Arquivo não enviado"}, status=400)
@@ -557,8 +636,9 @@ def upload_casos_positivos(request):
         caminho,
         celula_cabecalho=celula_cabecalho,
         mapeamento_customizado=mapeamento_dict,
+        schema=schema,
     )
-    return JsonResponse({"sucesso": True, "job_id": job.id})
+    return JsonResponse({"sucesso": True, "job_id": job.id, "schema": schema})
 
 
 @api_view(['POST'])
@@ -786,6 +866,7 @@ def extrair_cabecalho_e_sugerir(request):
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
 def upload_pontos_estrategicos(request):
+    schema = _resolver_schema_usuario(request)
     arquivo = request.FILES.get("pontos")
     celula_cabecalho = request.POST.get("celula_cabecalho", None)
     mapeamento_dict = _parse_mapeamento(request)
@@ -801,13 +882,15 @@ def upload_pontos_estrategicos(request):
         caminho,
         celula_cabecalho=celula_cabecalho,
         mapeamento_customizado=mapeamento_dict,
+        schema=schema,
     )
-    return JsonResponse({"sucesso": True, "job_id": job.id})
+    return JsonResponse({"sucesso": True, "job_id": job.id, "schema": schema})
 
 
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
 def upload_focos(request):
+    schema = _resolver_schema_usuario(request)
     arquivo = request.FILES.get("focos")
     celula_cabecalho = request.POST.get("celula_cabecalho", None)
     mapeamento_dict = _parse_mapeamento(request)
@@ -823,13 +906,15 @@ def upload_focos(request):
         caminho,
         celula_cabecalho=celula_cabecalho,
         mapeamento_customizado=mapeamento_dict,
+        schema=schema,
     )
-    return JsonResponse({"sucesso": True, "job_id": job.id})
+    return JsonResponse({"sucesso": True, "job_id": job.id, "schema": schema})
 
 
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
 def upload_armadilhas(request):
+    schema = _resolver_schema_usuario(request)
     arquivo = request.FILES.get("armadilhas")
     celula_cabecalho = request.POST.get("celula_cabecalho", None)
     mapeamento_dict = _parse_mapeamento(request)
@@ -845,13 +930,15 @@ def upload_armadilhas(request):
         caminho,
         celula_cabecalho=celula_cabecalho,
         mapeamento_customizado=mapeamento_dict,
+        schema=schema,
     )
-    return JsonResponse({"sucesso": True, "job_id": job.id})
+    return JsonResponse({"sucesso": True, "job_id": job.id, "schema": schema})
 
 
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
 def upload_ovitrampas(request):
+    schema = _resolver_schema_usuario(request)
     arquivo = request.FILES.get("ovitrampas") or request.FILES.get("arquivo")
     celula_cabecalho = request.POST.get("celula_cabecalho", None)
     mapeamento_dict = _parse_mapeamento(request)
@@ -867,46 +954,51 @@ def upload_ovitrampas(request):
         caminho,
         celula_cabecalho=celula_cabecalho,
         mapeamento_customizado=mapeamento_dict,
+        schema=schema,
     )
-    return JsonResponse({"sucesso": True, "job_id": job.id})
+    return JsonResponse({"sucesso": True, "job_id": job.id, "schema": schema})
 
 
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
 def disparar_geoprocessamento(request):
+    schema = _resolver_schema_usuario(request)
     job = LogSincronizacao.objects.create(
         tipo="geoprocessamento",
         nome_arquivo="N/A",
         status="processando",
-        mensagem="Iniciando geoprocessamento dos endereços...",
+        mensagem=f"[{schema}] Iniciando geoprocessamento dos endereços...",
     )
 
-    task_geoprocessar_pendentes.delay(job.id)
+    task_geoprocessar_pendentes.delay(job.id, schema=schema)
 
     return JsonResponse({
         "status": "sucesso",
         "message": "Geoprocessamento iniciado em segundo plano!",
         "job_id": job.id,
+        "schema": schema,
     })
 
 
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
 def sincronizar_oficial_api(request):
-    """Dispara a sincronização assíncrona TEMP -> OFICIAL via Celery"""
+    """Dispara a sincronização assíncrona TEMP -> OFICIAL por schema via Celery"""
     try:
-        from .tasks import task_sincronizar_oficial
+        schema = _resolver_schema_usuario(request)
 
         job = LogSincronizacao.objects.create(
             tipo="sincronizacao",
-            nome_arquivo="Sincronização Geral",
+            nome_arquivo=f"Sincronização ({schema})",
             status="processando",
             progresso=0,
-            mensagem="Iniciando sincronização entre bancos...",
+            mensagem=f"[{schema}] Iniciando sincronização entre bancos...",
         )
 
-        task_sincronizar_oficial.delay(job.id)
-        return JsonResponse({"sucesso": True, "job_id": job.id})
+        task_sincronizar_oficial.delay(job.id, schema=schema)
+        return JsonResponse({"sucesso": True, "job_id": job.id, "schema": schema})
 
+    except PermissionDenied as e:
+        return JsonResponse({"status": "erro", "mensagem": str(e)}, status=403)
     except Exception as e:
         return JsonResponse({"status": "erro", "mensagem": str(e)}, status=500)

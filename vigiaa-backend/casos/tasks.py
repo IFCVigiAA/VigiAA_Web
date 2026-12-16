@@ -8,23 +8,45 @@ from datetime import datetime
 import pandas as pd
 import geocoder
 from celery import shared_task
-from django.db import connection, connections, transaction
+from django.db import connections, transaction
+from django.core.management import call_command
 from casos.utils.log_errors import ErrorLogger
-from .models import LogSincronizacao
+from .models import LogSincronizacao, Municipio
 
 logger = logging.getLogger(__name__)
 
+SCHEMA_REGEX = re.compile(r'^[a-zA-Z_][a-zA-Z0-9_]*$')
+
+
+def _validar_schema(schema):
+    if not schema or not SCHEMA_REGEX.match(str(schema)):
+        return "public"
+    return str(schema)
+
 
 # ==============================================================================
-# CONFIGURAÇÕES DINÂMICAS DO MUNICÍPIO (POSTGIS / VW_MUNICIPIO)
+# CONFIGURAÇÕES DINÂMICAS DO MUNICÍPIO (CATALOGO + POSTGIS)
 # ==============================================================================
 
-def _get_municipio_ativo():
+def _get_municipio_ativo(schema="public"):
     """
-    Consulta a vw_municipio no banco oficial para descobrir dinamicamente
-    qual município está ativo nesta instalação, seu centroide e seu polígono.
+    Busca os metadados do município pelo schema_nome no catálogo global (casos_municipio),
+    com fallback para vw_municipio e Camboriú.
     """
-    db_alias = 'ofc' if 'ofc' in connections else 'default'
+    schema_seguro = _validar_schema(schema)
+    m = Municipio.objects.filter(schema_nome=schema_seguro, ativo=True).first()
+    if m:
+        return {
+            "cd_mun": m.codigo_ibge,
+            "nome": str(m.nome).strip(),
+            "uf": str(m.uf).strip(),
+            "centro": (
+                float(m.latitude) if m.latitude is not None else -27.0247,
+                float(m.longitude) if m.longitude is not None else -48.6542,
+            ),
+        }
+
+    db_alias = 'oficial' if 'oficial' in connections else 'default'
     try:
         with connections[db_alias].cursor() as cursor:
             cursor.execute("""
@@ -50,31 +72,44 @@ def _get_municipio_ativo():
         logger.warning(f"Falha ao consultar vw_municipio: {e}")
 
     return {
-        "cd_mun": None,
-        "nome": "",
-        "uf": "",
-        "centro": (-15.793889, -47.882778),
+        "cd_mun": "4203204",
+        "nome": "Camboriú",
+        "uf": "SC",
+        "centro": (-27.0247, -48.6542),
     }
 
 
-def _ponto_pertence_ao_municipio(lat, lng):
+def _ponto_pertence_ao_municipio(lat, lng, cd_mun=None):
     """
-    Usa o PostGIS (ST_Contains) contra o polígono oficial da vw_municipio
-    para garantir que a coordenada geocodificada cai realmente dentro da cidade.
+    Valida no PostGIS (ST_Contains) se a coordenada geocodificada cai dentro
+    do polígono oficial do município (municipios_br_ibge ou vw_municipio).
     """
-    db_alias = 'ofc' if 'ofc' in connections else 'default'
+    db_alias = 'oficial' if 'oficial' in connections else 'default'
     try:
         with connections[db_alias].cursor() as cursor:
-            cursor.execute("""
-                SELECT EXISTS (
-                    SELECT 1 
-                    FROM vw_municipio 
-                    WHERE ST_Contains(
-                        ST_Transform(geom, 4674), 
-                        ST_SetSRID(ST_MakePoint(%s, %s), 4674)
+            if cd_mun:
+                cursor.execute("""
+                    SELECT EXISTS (
+                        SELECT 1 
+                        FROM municipios_br_ibge 
+                        WHERE "CD_MUN"::text = %s
+                          AND ST_Contains(
+                              ST_Transform(geom, 4674), 
+                              ST_SetSRID(ST_MakePoint(%s, %s), 4674)
+                          )
                     )
-                )
-            """, [float(lng), float(lat)])
+                """, [str(cd_mun), float(lng), float(lat)])
+            else:
+                cursor.execute("""
+                    SELECT EXISTS (
+                        SELECT 1 
+                        FROM vw_municipio 
+                        WHERE ST_Contains(
+                            ST_Transform(geom, 4674), 
+                            ST_SetSRID(ST_MakePoint(%s, %s), 4674)
+                        )
+                    )
+                """, [float(lng), float(lat)])
             return cursor.fetchone()[0]
     except Exception:
         return True
@@ -218,9 +253,10 @@ def _extrair_data_ultimo_dia_mes(nome_arquivo):
 # GEOCODIFICAÇÃO EM CASCATA GENÉRICA
 # ==============================================================================
 
-def _geocodificar_cascata(endereco, bairro):
-    mun = _get_municipio_ativo()
+def _geocodificar_cascata(endereco, bairro, mun_info=None):
+    mun = mun_info or _get_municipio_ativo()
     centro_lat, centro_lng = mun["centro"]
+    cd_mun = mun.get("cd_mun")
     sufixo_cidade = ", ".join(filter(None, [mun["nome"], mun["uf"], "BRASIL"]))
 
     rua = _limpar_endereco_generico(endereco) if endereco else ""
@@ -236,14 +272,14 @@ def _geocodificar_cascata(endereco, bairro):
             g = geocoder.arcgis(query_rua, timeout=5)
             if g.ok and g.latlng:
                 lat, lng = float(g.latlng[0]), float(g.latlng[1])
-                if _ponto_pertence_ao_municipio(lat, lng):
+                if _ponto_pertence_ao_municipio(lat, lng, cd_mun=cd_mun):
                     return lat, lng
         except Exception:
             pass
 
-    # 2. Fallback: busca centroide do Bairro no PostGIS (vw_bairros_mun_ibge) ou ArcGIS
+    # 2. Fallback: busca centroide do Bairro no PostGIS ou ArcGIS
     if bairro_str and bairro_str != "NAN":
-        db_alias = 'ofc' if 'ofc' in connections else 'default'
+        db_alias = 'oficial' if 'oficial' in connections else 'default'
         try:
             with connections[db_alias].cursor() as cursor:
                 cursor.execute("""
@@ -265,7 +301,7 @@ def _geocodificar_cascata(endereco, bairro):
             g = geocoder.arcgis(query_bairro, timeout=5)
             if g.ok and g.latlng:
                 lat, lng = float(g.latlng[0]), float(g.latlng[1])
-                if _ponto_pertence_ao_municipio(lat, lng):
+                if _ponto_pertence_ao_municipio(lat, lng, cd_mun=cd_mun):
                     return lat, lng
         except Exception:
             pass
@@ -284,15 +320,17 @@ def task_processar_positivos(
     arquivo_path,
     celula_cabecalho=None,
     mapeamento_customizado=None,
+    schema="public",
 ):
+    schema_seguro = _validar_schema(schema)
     try:
         log = LogSincronizacao.objects.get(id=job_id)
         log.status = 'processando'
         log.progresso = 0
-        log.mensagem = 'Lendo e preparando planilha...'
+        log.mensagem = f'[{schema_seguro}] Lendo e preparando planilha...'
         log.save(update_fields=['status', 'progresso', 'mensagem'])
 
-        mun = _get_municipio_ativo()
+        mun = _get_municipio_ativo(schema_seguro)
         centro_lat, centro_lng = mun["centro"]
 
         _, ext = os.path.splitext(arquivo_path)
@@ -426,7 +464,7 @@ def task_processar_positivos(
                     pass
 
             if lat_val is None or lon_val is None:
-                lat_arc, lon_arc = _geocodificar_cascata(end_str, bairro_str)
+                lat_arc, lon_arc = _geocodificar_cascata(end_str, bairro_str, mun_info=mun)
                 lat_val = lat_arc if lat_arc is not None else centro_lat
                 lon_val = lon_arc if lon_arc is not None else centro_lng
 
@@ -464,11 +502,11 @@ def task_processar_positivos(
             if current_idx % 2 == 0 or current_idx == total_registros:
                 pct = int((current_idx / total_registros) * 100)
                 log.progresso = min(pct, 99)
-                log.mensagem = f'Geoprocessando e importando... {current_idx}/{total_registros} registros ({pct}%)'
+                log.mensagem = f'[{schema_seguro}] Geoprocessando e importando... {current_idx}/{total_registros} registros ({pct}%)'
                 log.save(update_fields=['progresso', 'mensagem'])
 
         query = """
-            INSERT INTO casos_positivos_temp_gl (
+            INSERT INTO public.casos_positivos_temp_gl (
                 local_atendimento, notificacao, inicio_sintomas, sinan,
                 nome, data_nasc, sexo, endereco, bairro,
                 resultado, situacao, observacoes, latitude, longitude, geometry
@@ -479,13 +517,13 @@ def task_processar_positivos(
             ON CONFLICT DO NOTHING
         """
 
-        with transaction.atomic():
-            with connection.cursor() as cursor:
+        with transaction.atomic(using="default"):
+            with connections["default"].cursor() as cursor:
                 cursor.executemany(query, registros)
 
         log.status = 'finalizado'
         log.progresso = 100
-        log.mensagem = f'Sucesso! {len(registros)} casos positivos processados e acumulados.'
+        log.mensagem = f'[{schema_seguro}] Sucesso! {len(registros)} casos positivos processados e acumulados.'
         log.save(update_fields=['status', 'progresso', 'mensagem'])
 
     except Exception as e:
@@ -503,17 +541,20 @@ def task_processar_positivos(
 # ==============================================================================
 
 @shared_task(bind=True)
-def task_geoprocessar_pendentes(self, job_id):
+def task_geoprocessar_pendentes(self, job_id, schema="public"):
+    schema_seguro = _validar_schema(schema)
     try:
         log = LogSincronizacao.objects.get(id=job_id)
         log.status = "processando"
-        log.mensagem = "Iniciando geoprocessamento em cascata dos endereços..."
+        log.mensagem = f"[{schema_seguro}] Iniciando geoprocessamento em cascata dos endereços..."
         log.save()
 
-        with connection.cursor() as cursor:
+        mun = _get_municipio_ativo(schema_seguro)
+
+        with connections["default"].cursor() as cursor:
             cursor.execute("""
-                SELECT t.* FROM casos_positivos_temp t
-                LEFT JOIN casos_positivos_temp_gl gl ON t.hash_registro = gl.hash_registro
+                SELECT t.* FROM public.casos_positivos_temp t
+                LEFT JOIN public.casos_positivos_temp_gl gl ON t.hash_registro = gl.hash_registro
                 WHERE gl.hash_registro IS NULL
             """)
             colunas = [col[0] for col in cursor.description]
@@ -521,7 +562,7 @@ def task_geoprocessar_pendentes(self, job_id):
 
         if not registros:
             log.status = "finalizado"
-            log.mensagem = "Nenhum dado pendente encontrado na tabela temporária."
+            log.mensagem = f"[{schema_seguro}] Nenhum dado pendente encontrado na tabela temporária."
             log.save()
             return
 
@@ -540,7 +581,7 @@ def task_geoprocessar_pendentes(self, job_id):
                         lat, lon = None, None
 
                 if not lat or not lon:
-                    lat, lon = _geocodificar_cascata(r.get('endereco'), r.get('bairro'))
+                    lat, lon = _geocodificar_cascata(r.get('endereco'), r.get('bairro'), mun_info=mun)
 
                 dados = (
                     r.get('local_atendimento'), r.get('notificacao'), r.get('inicio_sintomas'),
@@ -555,14 +596,14 @@ def task_geoprocessar_pendentes(self, job_id):
 
             if idx % 10 == 0 or idx == total - 1:
                 log.progresso = int(((idx + 1) / total) * 100)
-                log.mensagem = f"Processando: {idx + 1} de {total} endereços..."
+                log.mensagem = f"[{schema_seguro}] Processando: {idx + 1} de {total} endereços..."
                 log.save()
 
         if params_gl:
-            with transaction.atomic():
-                with connection.cursor() as cursor:
+            with transaction.atomic(using="default"):
+                with connections["default"].cursor() as cursor:
                     sql_gl = """
-                        INSERT INTO casos_positivos_temp_gl
+                        INSERT INTO public.casos_positivos_temp_gl
                         (local_atendimento, notificacao, inicio_sintomas, sinan, nome,
                          data_nasc, sexo, endereco, bairro, resultado, situacao,
                          observacoes, geometry)
@@ -573,7 +614,7 @@ def task_geoprocessar_pendentes(self, job_id):
 
         log.status = "finalizado"
         log.progresso = 100
-        log.mensagem = f"Sucesso! {len(params_gl)} pontos geoprocessados."
+        log.mensagem = f"[{schema_seguro}] Sucesso! {len(params_gl)} pontos geoprocessados."
         log.save()
 
     except Exception as e:
@@ -585,7 +626,15 @@ def task_geoprocessar_pendentes(self, job_id):
 # ==============================================================================
 
 @shared_task(bind=True)
-def task_processar_focos(self, job_id, arquivo_path, celula_cabecalho=None, mapeamento_customizado=None):
+def task_processar_focos(
+    self,
+    job_id,
+    arquivo_path,
+    celula_cabecalho=None,
+    mapeamento_customizado=None,
+    schema="public",
+):
+    schema_seguro = _validar_schema(schema)
     try:
         log = LogSincronizacao.objects.get(id=job_id)
         erros = ErrorLogger()
@@ -711,17 +760,17 @@ def task_processar_focos(self, job_id, arquivo_path, celula_cabecalho=None, mape
 
         placeholders = ["%s"] * len(campos_sql)
         query = f"""
-            INSERT INTO focos_aedes_temp ({", ".join(campos_sql)})
+            INSERT INTO public.focos_aedes_temp ({", ".join(campos_sql)})
             VALUES ({", ".join(placeholders)})
             ON CONFLICT DO NOTHING
         """
-        with transaction.atomic():
-            with connection.cursor() as cursor:
+        with transaction.atomic(using="default"):
+            with connections["default"].cursor() as cursor:
                 cursor.executemany(query, registros)
 
         log.status = "finalizado"
         log.progresso = 100
-        log.mensagem = f"Sucesso! {len(registros)} focos importados."
+        log.mensagem = f"[{schema_seguro}] Sucesso! {len(registros)} focos importados."
         log.save()
 
     except Exception as e:
@@ -739,10 +788,18 @@ def task_processar_focos(self, job_id, arquivo_path, celula_cabecalho=None, mape
 # ==============================================================================
 
 @shared_task(bind=True)
-def task_processar_pontos(self, job_id, arquivo_path, celula_cabecalho=None, mapeamento_customizado=None):
+def task_processar_pontos(
+    self,
+    job_id,
+    arquivo_path,
+    celula_cabecalho=None,
+    mapeamento_customizado=None,
+    schema="public",
+):
+    schema_seguro = _validar_schema(schema)
     try:
         log = LogSincronizacao.objects.get(id=job_id)
-        mun = _get_municipio_ativo()
+        mun = _get_municipio_ativo(schema_seguro)
         municipio_padrao = mun["nome"].upper() if mun["nome"] else None
 
         _, ext = os.path.splitext(arquivo_path)
@@ -876,17 +933,17 @@ def task_processar_pontos(self, job_id, arquivo_path, celula_cabecalho=None, map
 
         placeholders = ["%s"] * len(campos_sql)
         query = f"""
-            INSERT INTO pontos_estrategicos_temp ({", ".join(campos_sql)})
+            INSERT INTO public.pontos_estrategicos_temp ({", ".join(campos_sql)})
             VALUES ({", ".join(placeholders)})
             ON CONFLICT DO NOTHING
         """
-        with transaction.atomic():
-            with connection.cursor() as cursor:
+        with transaction.atomic(using="default"):
+            with connections["default"].cursor() as cursor:
                 cursor.executemany(query, registros)
 
         log.status = "finalizado"
         log.progresso = 100
-        log.mensagem = f"Sucesso! {len(registros)} pontos estratégicos importados."
+        log.mensagem = f"[{schema_seguro}] Sucesso! {len(registros)} pontos estratégicos importados."
         log.save()
 
     except Exception as e:
@@ -904,7 +961,15 @@ def task_processar_pontos(self, job_id, arquivo_path, celula_cabecalho=None, map
 # ==============================================================================
 
 @shared_task(bind=True)
-def task_processar_armadilhas(self, job_id, arquivo_path, celula_cabecalho=None, mapeamento_customizado=None):
+def task_processar_armadilhas(
+    self,
+    job_id,
+    arquivo_path,
+    celula_cabecalho=None,
+    mapeamento_customizado=None,
+    schema="public",
+):
+    schema_seguro = _validar_schema(schema)
     try:
         log = LogSincronizacao.objects.get(id=job_id)
         erros = ErrorLogger()
@@ -971,9 +1036,9 @@ def task_processar_armadilhas(self, job_id, arquivo_path, celula_cabecalho=None,
             registros.append(linha_registro)
 
         if registros:
-            query = f"INSERT INTO relat_arm_temp ({', '.join(campos_sql)}) VALUES ({', '.join(['%s']*len(campos_sql))}) ON CONFLICT DO NOTHING"
-            with transaction.atomic():
-                with connection.cursor() as cursor:
+            query = f"INSERT INTO public.relat_arm_temp ({', '.join(campos_sql)}) VALUES ({', '.join(['%s']*len(campos_sql))}) ON CONFLICT DO NOTHING"
+            with transaction.atomic(using="default"):
+                with connections["default"].cursor() as cursor:
                     cursor.executemany(query, registros)
 
         log.mensagem, log.status = erros.to_json(), "finalizado"
@@ -1000,7 +1065,9 @@ def task_processar_ovitrampas(
     arquivo_path,
     celula_cabecalho=None,
     mapeamento_customizado=None,
+    schema="public",
 ):
+    schema_seguro = _validar_schema(schema)
     try:
         log = LogSincronizacao.objects.get(id=job_id)
 
@@ -1147,17 +1214,17 @@ def task_processar_ovitrampas(
 
         placeholders = ['%s'] * len(campos_sql)
         query = f"""
-            INSERT INTO ovitrampas_temp ({", ".join(campos_sql)})
+            INSERT INTO public.ovitrampas_temp ({", ".join(campos_sql)})
             VALUES ({", ".join(placeholders)})
             ON CONFLICT DO NOTHING
         """
-        with transaction.atomic():
-            with connection.cursor() as cursor:
+        with transaction.atomic(using="default"):
+            with connections["default"].cursor() as cursor:
                 cursor.executemany(query, registros)
 
         log.status = 'finalizado'
         log.progresso = 100
-        log.mensagem = f'Sucesso! {len(registros)} ovitrampas processadas e acumuladas.'
+        log.mensagem = f'[{schema_seguro}] Sucesso! {len(registros)} ovitrampas processadas e acumuladas.'
         log.save()
 
     except Exception as e:
@@ -1168,3 +1235,53 @@ def task_processar_ovitrampas(
                 os.remove(arquivo_path)
             except Exception:
                 pass
+
+
+# ==============================================================================
+# 7. TASK SINCRONIZAR OFICIAL (TEMP public -> OFICIAL <schema>)
+# ==============================================================================
+
+@shared_task(bind=True)
+def task_sincronizar_oficial(self, job_id, schema="public"):
+    schema_seguro = _validar_schema(schema)
+    try:
+        LogSincronizacao.objects.filter(id=job_id).update(
+            status="processando",
+            progresso=1,
+            mensagem=f"[{schema_seguro}] Preparando sincronização com o banco oficial...",
+        )
+
+        call_command("sincronizar_oficial", job_id=job_id, schema=schema_seguro)
+
+        with connections["default"].cursor() as cursor_temp:
+            cursor_temp.execute("""
+                DO $$
+                DECLARE
+                    tbl TEXT;
+                    tabelas TEXT[] := ARRAY[
+                        'casos_positivos_temp',
+                        'casos_positivos_temp_gl',
+                        'focos_aedes_temp',
+                        'pontos_estrategicos_temp',
+                        'relat_arm_temp',
+                        'ovitrampas_temp'
+                    ];
+                BEGIN
+                    FOREACH tbl IN ARRAY tabelas LOOP
+                        IF to_regclass(format('public.%I', tbl)) IS NOT NULL THEN
+                            EXECUTE format('TRUNCATE TABLE public.%I;', tbl);
+                        END IF;
+                    END LOOP;
+                END $$;
+            """)
+
+        LogSincronizacao.objects.filter(id=job_id).update(
+            status="finalizado",
+            progresso=100,
+            mensagem=f"[{schema_seguro}] ✅ Sincronização concluída e área temporária limpa.",
+        )
+    except Exception as e:
+        LogSincronizacao.objects.filter(id=job_id).update(
+            status="erro",
+            mensagem=f"[{schema_seguro}] Erro na sincronização: {str(e)}",
+        )
